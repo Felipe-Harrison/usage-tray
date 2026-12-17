@@ -1,0 +1,7 @@
+{
+    "visual": "mascot",
+    "amarelo_acima_de": 50,
+    "vermelho_acima_de": 75,
+    "aviso_acima_de": [90],
+    "intervalo_segundos": 30
+}
