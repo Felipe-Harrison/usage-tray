@@ -1,4 +1,4 @@
-# Carrega os visuais de src\visuals e transforma o desenho de um deles em icone da bandeja.
+# Carrega os visuais da pasta visuals e transforma o desenho de um deles em icone da bandeja.
 Add-Type -AssemblyName System.Drawing
 if (-not ('UsageTray.IconApi' -as [type])) {
     Add-Type -Namespace UsageTray -Name IconApi -MemberDefinition @'

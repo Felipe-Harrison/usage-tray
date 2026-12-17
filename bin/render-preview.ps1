@@ -1,13 +1,14 @@
-# Gera docs/img/estados.png: cada visual de src\visuals em cada estado de uso.
+# Gera docs/img/estados.png: cada visual de platforms\windows\visuals em cada estado de uso.
 param(
     [string]$Out = (Join-Path (Split-Path $PSScriptRoot -Parent) 'docs\img\estados.png'),
     [int]$Size = 24,
     [int]$Zoom = 4
 )
 $root = Split-Path $PSScriptRoot -Parent
-. (Join-Path $root 'src\lib\icon.ps1')
-$cfg = Get-Content (Join-Path $root 'config\tray.default.json') -Raw | ConvertFrom-Json
-$visuals = Get-Visuals (Join-Path $root 'src\visuals')
+$windows = Join-Path $root 'platforms\windows'
+. (Join-Path $windows 'lib\icon.ps1')
+$cfg = Get-Content (Join-Path $windows 'config.default.json') -Raw | ConvertFrom-Json
+$visuals = Get-Visuals (Join-Path $windows 'visuals')
 $e = [char]0xEA
 
 $states = @(
@@ -67,7 +68,7 @@ for ($r = 0; $r -lt $names.Count; $r++) {
     }
 }
 
-$g.DrawString("limites, aviso e visual ajust" + [char]0xE1 + "veis em config/tray.json", $fSub, $muted, $pad + 2, $height - $pad - 14)
+$g.DrawString("limites, aviso e visual ajust" + [char]0xE1 + "veis no menu Configura" + [char]0xE7 + [char]0xF5 + "es", $fSub, $muted, $pad + 2, $height - $pad - 14)
 
 New-Item -ItemType Directory -Force (Split-Path $Out -Parent) | Out-Null
 $canvas.Save($Out, [System.Drawing.Imaging.ImageFormat]::Png)

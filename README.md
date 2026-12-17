@@ -13,7 +13,7 @@
 
 - Windows 10 ou 11.
 - Claude Code com login por assinatura (Pro ou Max), que tem limite de plano para mostrar.
-- Python é opcional: sem ele, o status line roda em PowerShell.
+- Python 3.8 ou mais novo, no PATH como `python`. Se faltar, o instalador avisa e mostra como instalar (`winget install Python.Python.3.12`).
 
 ## Instalação
 
@@ -23,19 +23,21 @@
 Os números aparecem na primeira interação de uma sessão do Claude Code. O ícone pode estar na área de ícones ocultos (a seta `^` perto do relógio): arraste ele para a barra.
 
 O instalador:
+- confere o Python;
 - copia o pacote para `<config>/usage-tray`, onde `<config>` é o `CLAUDE_CONFIG_DIR`, ou `%USERPROFILE%\.claude` se a variável não existir;
+- cria a pasta `%USERPROFILE%\.usage-tray`, onde ficam as suas configurações e o cache de uso, separados do código;
 - grava o `statusLine` no `settings.json`, com backup em `settings.json.bak-usage-tray`;
 - cria o atalho na pasta Inicializar e sobe o ícone.
 
-Rodar de novo é seguro: o instalador reinstala por cima, preserva o seu `config/tray.json` e reinicia o ícone.
+Rodar de novo é seguro: o instalador recria a pasta do código, não toca na `.usage-tray` e reinicia o ícone.
 
 **Já usa outro status line?** O instalador para sem alterar nada. Abra o Claude Code na pasta extraída e cole o prompt do [`docs/INSTALL-PROMPT.md`](docs/INSTALL-PROMPT.md): o Claude integra os dois com o seu aval.
 
-**Desinstalar:** `powershell -ExecutionPolicy Bypass -File <config>\usage-tray\bin\uninstall.ps1`. Isso remove o processo, o atalho, o `statusLine` (só se for o nosso) e a pasta.
+**Desinstalar:** `powershell -ExecutionPolicy Bypass -File <config>\usage-tray\platforms\windows\uninstall.ps1`. Isso remove o processo, o atalho, o `statusLine` (só se for o nosso), a pasta instalada e a `.usage-tray`. Para manter as suas configurações, acrescente `-KeepData`.
 
 ## Configuração
 
-O submenu "Configurações" do botão direito ajusta as cores, o aviso, o intervalo e o início com o Windows. Ele grava no `config/tray.json`, que sobrepõe, chave a chave, os padrões do `config/tray.default.json`. O item "Abrir configuração" abre esse arquivo para os ajustes que o menu não cobre:
+O submenu "Configurações" do botão direito ajusta as cores, o aviso, o intervalo e o início com o Windows. Ele grava no `%USERPROFILE%\.usage-tray\config.json`, que sobrepõe, chave a chave, os padrões do `platforms/windows/config.default.json` do pacote. Para guardar esse estado em outra pasta, defina a variável de ambiente `USAGE_TRAY_HOME`. O item "Abrir configuração" abre esse arquivo para os ajustes que o menu não cobre:
 
 ```json
 {
@@ -49,7 +51,7 @@ O submenu "Configurações" do botão direito ajusta as cores, o aviso, o interv
 
 | Chave | Efeito |
 |---|---|
-| `visual` | Nome de um arquivo de `src/visuals`, sem o `.ps1`. O submenu "Visual" grava aqui. |
+| `visual` | Nome de um arquivo de `platforms/windows/visuals`, sem o `.ps1`. O submenu "Visual" grava aqui. |
 | `amarelo_acima_de` / `vermelho_acima_de` | Limites de cor, em % da janela de 5h. Abaixo do amarelo, a cor é verde. O slider do submenu "Cores" grava aqui. |
 | `aviso_acima_de` | Lista de % que disparam uma notificação, uma vez por janela de 5h. Lista vazia desliga o aviso. O submenu "Aviso" grava aqui. |
 | `intervalo_segundos` | De quanto em quanto tempo o ícone relê o cache. O submenu "Intervalo" grava aqui. |
@@ -59,10 +61,13 @@ Mudanças pelo menu valem na hora. Mudanças feitas direto no arquivo valem no c
 ## Como funciona
 
 ```
-Claude Code ──(JSON via stdin)──> src/statusline.py ──> data/usage-cache.json <──(a cada 30s)── src/tray.ps1 ──> ícone
+ providers (Python, qualquer sistema)          contrato                     telas (uma por sistema)
+ Claude Code ──stdin──> providers/claude ──> ~/.usage-tray/usage/claude.json ──> platforms/windows (ícone)
 ```
 
-O Claude Code manda ao status line um JSON com o bloco `rate_limits`. O status line grava esse bloco num cache, e o ícone lê o cache. Por isso o dado só se atualiza enquanto há uma sessão do Claude Code aberta. Com tudo fechado, o ícone mostra a última leitura, e o tooltip diz há quanto tempo ela foi feita.
+O projeto tem duas pontas que só conversam por um arquivo. Os **providers**, em Python, leem o uso de uma ferramenta. As **telas** mostram esse uso, cada uma na tecnologia nativa do seu sistema. O formato do arquivo é um contrato documentado em [`docs/usage-cache.md`](docs/usage-cache.md): qualquer provider que grave nele aparece em qualquer tela.
+
+O provider do Claude Code é o status line: o Claude Code manda a ele um JSON com o bloco `rate_limits`, e ele traduz esse bloco para o contrato. Por isso o dado só se atualiza enquanto há uma sessão do Claude Code aberta. Com tudo fechado, o ícone mostra a última leitura, e o tooltip diz há quanto tempo ela foi feita.
 
 ## Contribuir
 
