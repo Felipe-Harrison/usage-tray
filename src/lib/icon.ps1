@@ -17,10 +17,19 @@ function Get-Visuals([string]$dir) {
     return $visuals
 }
 
+function Get-UsageColors {
+    return @{
+        Green  = [System.Drawing.Color]::FromArgb(39, 150, 80)
+        Yellow = [System.Drawing.Color]::FromArgb(230, 160, 0)
+        Red    = [System.Drawing.Color]::FromArgb(214, 48, 49)
+    }
+}
+
 function Get-UsageColor([double]$pct, $cfg) {
-    if ($pct -gt $cfg.vermelho_acima_de) { return [System.Drawing.Color]::FromArgb(214, 48, 49) }
-    if ($pct -gt $cfg.amarelo_acima_de) { return [System.Drawing.Color]::FromArgb(230, 160, 0) }
-    return [System.Drawing.Color]::FromArgb(39, 150, 80)
+    $colors = Get-UsageColors
+    if ($pct -gt $cfg.vermelho_acima_de) { return $colors.Red }
+    if ($pct -gt $cfg.amarelo_acima_de) { return $colors.Yellow }
+    return $colors.Green
 }
 
 # Estado entregue aos visuais; sem dados, a cor e cinza e o texto e '--'.

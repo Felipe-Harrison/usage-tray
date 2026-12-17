@@ -18,7 +18,7 @@ usage-tray/
     tray.ps1               o app: config, cache, tooltip, avisos, menu
     lib/
       icon.ps1             carrega os visuais e transforma o desenho em ícone
-      menu.ps1             tema do menu de contexto (claro/escuro, cantos arredondados)
+      menu.ps1             tema do menu de contexto (claro/escuro, cantos arredondados) e slider
     visuals/               um arquivo por visual do ícone
       mascot.ps1
       number.ps1
@@ -148,6 +148,16 @@ O `resets_at` é um epoch Unix em segundos (UTC). O `statusline.py` grava o JSON
 
 ### Menu
 O `lib/menu.ps1` troca o desenho padrão do WinForms por um renderer em C# com as cores do tema do Windows (`SystemUsesLightTheme`), relido a cada abertura. No Windows 11, os cantos arredondados e a sombra vêm do próprio sistema (`DWMWA_WINDOW_CORNER_PREFERENCE`). No Windows 10 essa chamada falha, e o menu fica com cantos retos e borda desenhada.
+
+Os submenus "Visual", "Aviso" e "Intervalo" saem do `New-ChoiceMenu`, no `tray.ps1`. Cada opção é um hashtable com o texto e as chaves do config que ela grava:
+
+```powershell
+@{ Text = 'Amarelo 60%, vermelho 85%'; Values = @{ amarelo_acima_de = 60; vermelho_acima_de = 85 } }
+```
+
+O clique grava as chaves no `config/tray.json` (`Save-Config`) e relê tudo. A cada abertura do submenu, fica marcada a opção cujas chaves batem com o config atual. Se nenhuma bate, como num valor editado à mão, nenhuma fica marcada. Para criar uma opção, basta acrescentar uma linha. Para criar um ajuste novo, crie a chave no `tray.default.json`, leia ela no `Update-Tray` e documente na tabela do README.
+
+O submenu "Cores" hospeda o `UsageTray.RangeSlider` (C# no `lib/menu.ps1`) num `ToolStripControlHost`. São dois pontos, amarelo e vermelho, que não se cruzam, com passo de 5%. A trilha usa as cores do `Get-UsageColors` do `lib/icon.ps1`, as mesmas do ícone. O controle só conhece `Low`, `High` e o evento `ValueChanged`. Quem liga ele às chaves do config é o `tray.ps1`: cada passo grava o `tray.json` e redesenha o ícone, que serve de prévia. Pelo teclado, as setas movem o ponto ativo e o Tab alterna entre os dois. O tema chega pelo `SetTheme`, chamado a cada abertura junto com o renderer.
 
 ### Duas contas ao mesmo tempo
 Sessões com `CLAUDE_CONFIG_DIR` diferente sobrescrevem o mesmo cache, e o ícone alterna entre as contas. O JSON do status line não traz identificação de conta. Para separar:
