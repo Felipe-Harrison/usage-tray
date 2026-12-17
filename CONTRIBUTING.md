@@ -5,12 +5,15 @@
 ```
 usage-tray/
   install.cmd              duplo clique para instalar
+  .github/workflows/
+    release.yml            valida os PRs e publica a release a cada push na main
   bin/
     install.ps1            instala ou reinstala
     uninstall.ps1          remove tudo
     start-tray.vbs         sobe o ícone sem janela (usado pelo atalho de inicialização)
     pack.ps1               gera o zip para distribuir
     render-preview.ps1     gera docs/img/estados.png com todos os visuais
+    release-info.ps1       calcula a próxima versão e as notas a partir dos commits
   src/
     tray.ps1               o app: config, cache, tooltip, avisos, menu
     lib/
@@ -87,6 +90,41 @@ Regras:
 - **Item novo na raiz do pacote** entra nas listas do `bin/install.ps1` (`$package`) e do `bin/pack.ps1`. Arquivo dentro de `bin`, `src` ou `docs` entra sozinho.
 - Mudou um visual? Rode o `render-preview.ps1` e inclua a imagem nova no commit.
 
+## Branches, commits e versões
+
+O projeto segue git flow:
+
+| Branch | Papel | Recebe |
+|---|---|---|
+| `main` | versão oficial; cada versão vira uma release com o zip | PR da `develop`, por **rebase** |
+| `develop` | prévia da próxima versão | PR de `feature/*`, por **squash** |
+| `feature/<nome>` | uma mudança por branch, criada a partir da `develop` | seus commits |
+
+Commits e títulos de PR seguem o [Conventional Commits](https://www.conventionalcommits.org/pt-br/), com o tipo em inglês e a descrição em português. O tipo define a próxima versão:
+
+| Tipo | Versão | Exemplo |
+|---|---|---|
+| `feat!:`, `fix!:` ou `BREAKING CHANGE:` no corpo | major (1.0.0 → 2.0.0) | `feat!: troca o formato do tray.json` |
+| `feat:` | minor (0.1.0 → 0.2.0) | `feat: menu de configuração no botão direito` |
+| `fix:` | patch (0.2.0 → 0.2.1) | `fix: slider não grava ao usar o teclado` |
+| `docs:`, `chore:`, `refactor:`, `perf:`, `test:`, `ci:`, `build:`, `style:`, `revert:` | não gera release | `docs: explica o slider no CONTRIBUTING` |
+
+O escopo é opcional: `feat(menu): ...`. Como o PR para a `develop` entra por squash, **o título do PR é o commit que conta**. O workflow recusa título fora do padrão. Os commits internos da branch são livres.
+
+### Lançar uma versão
+1. Abra um PR da `develop` para a `main`. O job `preview` mostra no resumo a versão que o merge vai gerar e a prévia das notas.
+2. Faça o merge com **Rebase and merge**. O job `release` gera o zip com o `bin/pack.ps1`, cria a tag `vX.Y.Z` e publica a release, com as notas agrupadas em novidades, correções e mudanças que quebram.
+3. Realinhe a `develop` com a `main`. O rebase reescreve os hashes, e sem isso o próximo PR mostraria os mesmos commits de novo:
+
+   ```
+   git checkout develop
+   git fetch origin
+   git reset --hard origin/main
+   git push --force-with-lease origin develop
+   ```
+
+Sem `feat`, `fix` ou breaking change desde a última tag, o push na `main` não gera release. Se a tag calculada já existir, o job também termina sem erro. Para conferir a versão antes do PR, rode `bin\release-info.ps1` no clone.
+
 ## Detalhes internos
 
 ### Status line
@@ -130,3 +168,5 @@ Sessões com `CLAUDE_CONFIG_DIR` diferente sobrescrevem o mesmo cache, e o ícon
 | Mudança no `config/tray.json` não aplica | JSON inválido faz o ícone usar só os padrões. Valide o arquivo. |
 | Horário de reset errado | O `resets_at` deixou de ser epoch em segundos. Confira no `raw-last.json` e ajuste o `Format-Reset`. |
 | Acento quebrado no tooltip ou no menu | Algum `.ps1` ganhou caractere fora do ASCII. |
+| Release não saiu depois do merge na `main` | Veja o resumo do job `release` na aba Actions: sem `feat`/`fix` desde a última tag, não há versão nova. Rode `bin\release-info.ps1` no clone para ver o que ele calcula. |
+| PR para a `develop` vermelho no job `pr-title` | O título não segue o Conventional Commits. Edite o título: o job roda de novo sozinho. |

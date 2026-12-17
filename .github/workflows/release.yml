@@ -1,0 +1,65 @@
+# Versao e notas saem dos Conventional Commits desde a ultima tag; a logica fica em bin/release-info.ps1.
+name: Release
+
+on:
+  pull_request:
+    branches: [develop, main]
+    types: [opened, edited, synchronize, reopened]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  # O PR para a develop entra por squash: o titulo vira o commit que conta para a versao.
+  pr-title:
+    if: github.event_name == 'pull_request' && github.base_ref == 'develop'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Confere o titulo do PR
+        shell: powershell
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: .\bin\release-info.ps1 -Title $env:PR_TITLE
+
+  preview:
+    if: github.event_name == 'pull_request' && github.base_ref == 'main'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Mostra a versao que o merge vai gerar
+        shell: powershell
+        run: |
+          $info = & .\bin\release-info.ps1
+          $summary = if ($info.Version) { "### Este PR gera a v$($info.Version)`n`n$($info.Notes)" } else { "### Nenhuma release: sem feat, fix ou breaking change desde $($info.Previous)." }
+          [IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, $summary, (New-Object System.Text.UTF8Encoding($false)))
+          Write-Host $summary
+
+  release:
+    if: github.event_name == 'push'
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    concurrency: release
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Gera o pacote e publica a release
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $notes = Join-Path $env:RUNNER_TEMP 'notes.md'
+          $info = & .\bin\release-info.ps1 -NotesOut $notes
+          if (-not $info.Version) { Write-Host "::notice::Sem feat, fix ou breaking change desde $($info.Previous); nenhuma release."; exit 0 }
+          $tag = "v$($info.Version)"
+          if (git tag -l $tag) { Write-Host "::notice::A tag $tag ja existe; nada a publicar."; exit 0 }
+          $zip = Join-Path $env:RUNNER_TEMP 'usage-tray.zip'
+          & .\bin\pack.ps1 -Out $zip
+          gh release create $tag $zip --title $tag --notes-file $notes --target $env:GITHUB_SHA
+          if ($LASTEXITCODE) { throw "Falha ao publicar a release $tag." }

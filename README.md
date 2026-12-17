@@ -17,7 +17,7 @@
 
 ## Instalação
 
-1. Baixe o zip da última versão e extraia em qualquer pasta.
+1. Baixe o `usage-tray.zip` da [última versão](https://github.com/Felipe-Harrison/usage-tray/releases/latest) e extraia em qualquer pasta.
 2. Dê um duplo clique em `install.cmd`.
 
 Os números aparecem na primeira interação de uma sessão do Claude Code. O ícone pode estar na área de ícones ocultos (a seta `^` perto do relógio): arraste ele para a barra.
