@@ -50,7 +50,7 @@ O submenu "Configurações" do botão direito ajusta as cores, o aviso, o interv
 | Chave | Efeito |
 |---|---|
 | `visual` | Nome de um arquivo de `src/visuals`, sem o `.ps1`. O submenu "Visual" grava aqui. |
-| `amarelo_acima_de` / `vermelho_acima_de` | Limites de cor, em % da janela de 5h. Abaixo do amarelo, a cor é verde. O submenu "Cores" grava aqui. |
+| `amarelo_acima_de` / `vermelho_acima_de` | Limites de cor, em % da janela de 5h. Abaixo do amarelo, a cor é verde. O slider do submenu "Cores" grava aqui. |
 | `aviso_acima_de` | Lista de % que disparam uma notificação, uma vez por janela de 5h. Lista vazia desliga o aviso. O submenu "Aviso" grava aqui. |
 | `intervalo_segundos` | De quanto em quanto tempo o ícone relê o cache. O submenu "Intervalo" grava aqui. |
 

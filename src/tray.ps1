@@ -167,12 +167,21 @@ $menu.Items.Add('Atualizar', $null, { Update-Tray }) | Out-Null
 $menu.Items.Add((New-ChoiceMenu 'Visual' @($visuals.Keys | ForEach-Object { @{ Text = $_; Values = @{ visual = $_ } } }))) | Out-Null
 
 $settingsMenu = New-Object System.Windows.Forms.ToolStripMenuItem "Configura$([char]0xE7)$([char]0xF5)es"
-$settingsMenu.DropDownItems.Add((New-ChoiceMenu 'Cores' @(
-    @{ Text = 'Amarelo 50%, vermelho 75%'; Values = @{ amarelo_acima_de = 50; vermelho_acima_de = 75 } }
-    @{ Text = 'Amarelo 60%, vermelho 85%'; Values = @{ amarelo_acima_de = 60; vermelho_acima_de = 85 } }
-    @{ Text = 'Amarelo 70%, vermelho 90%'; Values = @{ amarelo_acima_de = 70; vermelho_acima_de = 90 } }
-))) | Out-Null
+# Cada passo do slider grava o config e redesenha o icone, que serve de previa.
+$usageColors = Get-UsageColors
+$colorSlider = New-Object UsageTray.RangeSlider
+$colorSlider.LowLabel = 'Amarelo'
+$colorSlider.HighLabel = 'Vermelho'
+$colorSlider.LowColor = $usageColors.Green
+$colorSlider.MidColor = $usageColors.Yellow
+$colorSlider.HighColor = $usageColors.Red
+$colorSlider.add_ValueChanged({ param($sender, $e) Save-Config @{ amarelo_acima_de = $sender.Low; vermelho_acima_de = $sender.High }; Update-Tray })
+$colorsMenu = New-Object System.Windows.Forms.ToolStripMenuItem 'Cores'
+$colorsMenu.DropDownItems.Add((New-Object System.Windows.Forms.ToolStripControlHost $colorSlider)) | Out-Null
+$colorsMenu.DropDown.add_Opening({ $colorSlider.SetValues([int]$script:cfg.amarelo_acima_de, [int]$script:cfg.vermelho_acima_de) })
+$settingsMenu.DropDownItems.Add($colorsMenu) | Out-Null
 $settingsMenu.DropDownItems.Add((New-ChoiceMenu 'Aviso' @(
+    @{ Text = 'Em 75%'; Values = @{ aviso_acima_de = @(75) } }
     @{ Text = 'Em 80%'; Values = @{ aviso_acima_de = @(80) } }
     @{ Text = 'Em 90%'; Values = @{ aviso_acima_de = @(90) } }
     @{ Text = 'Em 95%'; Values = @{ aviso_acima_de = @(95) } }
