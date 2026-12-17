@@ -55,14 +55,14 @@ A variável de ambiente `USAGE_TRAY_HOME`, quando existe, substitui essa pasta. 
 
 ## Implementações do contrato
 
-Os nomes dos campos, a pasta e a escrita atômica existem num lugar só por linguagem. Providers e telas usam esses módulos, sem montar o JSON à mão:
+Os nomes dos campos e a pasta existem num lugar só de cada lado. Providers e telas usam esses módulos, sem montar o JSON à mão:
 
-| Linguagem | Módulo | Oferece |
+| Lado | Módulo | Oferece |
 |---|---|---|
-| Python | `src/usage_cache.py` | `state_dir()`, `Window`, `write_usage()`, `write_raw()` |
-| PowerShell | `src/lib/usage.ps1` | `Get-UsageStateDir`, `New-UsageWindow`, `Write-UsageCache`, `Write-UsageRaw`, `Read-UsageCache` |
+| Escrita (providers, Python) | `providers/usage_cache.py` | `state_dir()`, `Window`, `write_usage()`, `write_raw()` |
+| Leitura (tela do Windows, PowerShell) | `platforms/windows/lib/usage.ps1` | `Get-UsageStateDir`, `Read-UsageCache` |
 
-O `src/statusline.py` é o exemplo de provider: lê o JSON do Claude Code, monta as `Window` e chama `write_usage`.
+Todo provider implementa a interface `providers/base.py`: devolve uma lista de `Window`, e o `write_usage` grava. O `providers/claude/provider.py` é o exemplo; o passo a passo está em "Criar um provider", no `CONTRIBUTING.md`. Uma tela de outro sistema lê o arquivo com a biblioteca de JSON da sua linguagem, seguindo as regras abaixo.
 
 ## Regras para quem escreve um provider
 

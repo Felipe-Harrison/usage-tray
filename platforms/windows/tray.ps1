@@ -19,11 +19,10 @@ if (-not $created) { exit }
 . (Join-Path $PSScriptRoot 'lib\menu.ps1')
 . (Join-Path $PSScriptRoot 'lib\usage.ps1')
 
-$root = Split-Path $PSScriptRoot -Parent
 $provider = 'claude'
 $stateDir = Get-UsageStateDir
 $configPath = Join-Path $stateDir 'config.json'
-$defaultsPath = Join-Path $root 'config\tray.default.json'
+$defaultsPath = Join-Path $PSScriptRoot 'config.default.json'
 $a = [char]0xE1
 
 function Read-JsonFile([string]$path) {
@@ -31,7 +30,7 @@ function Read-JsonFile([string]$path) {
     try { return Get-Content $path -Raw -Encoding UTF8 | ConvertFrom-Json } catch { return $null }
 }
 
-# O config.json do usuario sobrepoe, chave a chave, o config\tray.default.json do pacote.
+# O config.json do usuario sobrepoe, chave a chave, o config.default.json desta pasta.
 function Read-Config {
     $cfg = @{}
     foreach ($file in (Read-JsonFile $defaultsPath), (Read-JsonFile $configPath)) {
@@ -62,7 +61,7 @@ function Set-StartWithWindows([bool]$enabled) {
     if (-not $enabled) { Remove-Item $startupLink -ErrorAction SilentlyContinue; return }
     $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($startupLink)
     $shortcut.TargetPath = 'wscript.exe'
-    $shortcut.Arguments = "`"$(Join-Path $root 'bin\start-tray.vbs')`""
+    $shortcut.Arguments = "`"$(Join-Path $PSScriptRoot 'start-tray.vbs')`""
     $shortcut.Save()
 }
 

@@ -1,3 +1,3 @@
 @echo off
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0bin\install.ps1"
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0platforms\windows\install.ps1"
 pause

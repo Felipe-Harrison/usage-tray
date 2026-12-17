@@ -2,34 +2,43 @@
 
 ## Estrutura
 
+O projeto tem duas pontas que só conversam pelo cache de uso ([`docs/usage-cache.md`](docs/usage-cache.md)):
+
+- **providers**, em Python: leem o uso de uma ferramenta e gravam o cache. Rodam em qualquer sistema.
+- **platforms**, uma por sistema: mostram o cache na tecnologia nativa dele. A do Windows é em PowerShell e WinForms.
+
 ```
 usage-tray/
-  install.cmd              duplo clique para instalar
+  install.cmd              duplo clique para instalar no Windows
   .github/workflows/
     release.yml            valida os PRs e publica a release a cada push na main
-  bin/
-    install.ps1            instala ou reinstala
-    uninstall.ps1          remove tudo
-    start-tray.vbs         sobe o ícone sem janela (usado pelo atalho de inicialização)
+  providers/               Python 3.8+, igual em qualquer sistema
+    __init__.py            registro dos providers (all_providers)
+    base.py                interface do strategy: Provider, PUSH, PULL
+    usage_cache.py         contrato do cache: pasta de estado, Window e escrita
+    cli.py                 preflight, install, uninstall e collect, para instaladores e telas
+    claude/
+      provider.py          ClaudeProvider: traduz o rate_limits e grava o statusLine
+      statusline.py        o que o Claude Code chama a cada atualização (sem saída no terminal)
+  platforms/
+    windows/               PowerShell 5.1: tela e instalação no Windows
+      tray.ps1             o app: config, cache, tooltip, avisos, menu
+      config.default.json  valores padrão da tela
+      install.ps1          instala ou reinstala
+      uninstall.ps1        remove tudo
+      start-tray.vbs       sobe o ícone sem janela (usado pelo atalho de inicialização)
+      lib/
+        icon.ps1           carrega os visuais e transforma o desenho em ícone
+        menu.ps1           tema do menu de contexto (claro/escuro, cantos arredondados) e slider
+        usage.ps1          leitura do contrato do cache e pasta de estado
+      visuals/             um arquivo por visual do ícone
+        mascot.ps1
+        number.ps1
+        spark.ps1
+  bin/                     ferramentas de dev e CI
     pack.ps1               gera o zip para distribuir
     render-preview.ps1     gera docs/img/estados.png com todos os visuais
     release-info.ps1       calcula a próxima versão e as notas a partir dos commits
-  src/
-    tray.ps1               o app: config, cache, tooltip, avisos, menu
-    lib/
-      icon.ps1             carrega os visuais e transforma o desenho em ícone
-      menu.ps1             tema do menu de contexto (claro/escuro, cantos arredondados) e slider
-      usage.ps1            contrato do cache em PowerShell: pasta de estado, leitura e escrita
-    visuals/               um arquivo por visual do ícone
-      mascot.ps1
-      number.ps1
-      spark.ps1
-    usage_cache.py         contrato do cache em Python: pasta de estado e escrita
-    statusline.py          status line: traduz o JSON do Claude Code para o cache (sem saída no terminal)
-    statusline.ps1         o mesmo status line em PowerShell, para máquina sem Python
-    settings_edit.py       grava ou remove o statusLine do settings.json, preservando o resto
-  config/
-    tray.default.json      valores padrão
   docs/
     usage-cache.md         contrato do cache entre providers e telas
     usage-cache.schema.json  o mesmo contrato em JSON Schema
@@ -37,28 +46,57 @@ usage-tray/
     img/estados.png        imagem do README, gerada pelo render-preview.ps1
 ```
 
-Os scripts acham as outras pastas do pacote a partir da própria localização. Por isso, a pasta inteira pode morar em qualquer lugar.
+Os scripts acham as outras pastas do pacote a partir da própria localização. Por isso, a pasta inteira pode morar em qualquer lugar. Escrever o cache é só dos providers, em Python; a tela só lê.
 
 O estado do usuário fica fora do pacote e do git, em `USAGE_TRAY_HOME` ou `~/.usage-tray` (`%USERPROFILE%\.usage-tray` no Windows):
 
 ```
 ~/.usage-tray/
-  config.json              ajustes do usuário; sobrepõe o config/tray.default.json
+  config.json              ajustes do usuário; sobrepõe o config.default.json da tela
   usage/claude.json        último uso lido, no contrato do docs/usage-cache.md
   raw/claude.json          último JSON bruto do Claude Code: primeiro lugar a olhar em bug
 ```
 
 ## Ambiente de desenvolvimento
 
-1. Clone o repo e rode `install.cmd`. Ele copia o pacote para `<config>/usage-tray` e sobe o ícone de lá.
-2. Depois de editar, rode `install.cmd` de novo: ele reinstala e reinicia o ícone.
-   Edite sempre o clone: a pasta `<config>/usage-tray` é sobrescrita a cada instalação.
-3. Para ver erros, rode o ícone num terminal visível: `powershell -STA -File src\tray.ps1`. Feche antes a instância da bandeja (botão direito, "Sair"), porque só uma roda por vez.
+1. Tenha o Python 3.8+ no PATH. Clone o repo e rode `.\install.cmd` (no PowerShell, com o `.\`). Ele copia o pacote para `<config>/usage-tray` e sobe o ícone de lá.
+2. Depois de editar, rode `.\install.cmd` de novo: ele recria a pasta instalada e reinicia o ícone.
+   Edite sempre o clone: a pasta `<config>/usage-tray` é apagada e recriada a cada instalação.
+3. Para ver erros, rode o ícone num terminal visível: `powershell -STA -File platforms\windows\tray.ps1`. Feche antes a instância da bandeja (botão direito, "Sair"), porque só uma roda por vez.
 4. Para testar sem mexer nas suas configurações e no seu cache, aponte o `USAGE_TRAY_HOME` para uma pasta descartável antes de rodar os scripts: `$env:USAGE_TRAY_HOME = "$env:TEMP\usage-tray-teste"`.
+
+## Criar um provider
+
+Um provider ensina o usage-tray a ler o uso de uma ferramenta nova. É um strategy: todo provider devolve a mesma coisa, uma lista de `Window` do contrato, e cada um implementa do seu jeito como lê a ferramenta. Ele funciona em todas as telas sem mudar nenhuma.
+
+1. Crie `providers/<id>/provider.py` com uma classe que herda de `providers.base.Provider`:
+
+   ```python
+   from providers.base import PULL, Provider
+   from providers.usage_cache import Window
+
+   class CodexProvider(Provider):
+       id = "codex"   # vira usage/codex.json
+       mode = PULL    # PUSH: a ferramenta chama o provider | PULL: a tela pede a leitura
+
+       def read(self, raw=None):
+           # Lê a ferramenta e devolve as janelas, da principal para a secundária.
+           return [Window(id="primary", window_seconds=5 * 3600, used_percentage=42, resets_at=1797453600)]
+   ```
+
+2. Registre a classe no `all_providers()` de `providers/__init__.py`.
+3. Se a ferramenta precisa de configuração (como o `statusLine` do Claude Code), implemente `preflight`, `install` e `uninstall`. O `preflight` só confere, sem alterar nada, e devolve a mensagem que impede a instalação. Os instaladores chamam os três pelo `providers/cli.py`.
+4. **push:** a ferramenta chama um script do provider, como o `claude/statusline.py`, que passa a entrada para o `read` e grava com o `write_usage`. **pull:** a tela roda `python providers/cli.py collect` no intervalo dela, e o CLI chama o `read` de cada provider pull.
+
+Regras:
+- **Nada de JSON à mão.** Monte `Window` e grave com o `write_usage`. Os nomes dos campos e a escrita atômica estão no `usage_cache.py`.
+- **Sem leitura, lista vazia.** O `write_usage` não grava lista vazia, e a tela continua com a última leitura válida.
+- **Entrada estranha não quebra.** O `read` descarta em silêncio o que não reconhece, sem imprimir nada: um status line que escreve no terminal aparece na interface da ferramenta.
+- **Só a biblioteca padrão do Python**, para a instalação seguir sem `pip`.
 
 ## Criar um visual
 
-Cada arquivo de `src/visuals` é um visual. O nome do arquivo, sem o `.ps1`, é o nome que aparece no menu e no `config.json` do usuário.
+Cada arquivo de `platforms/windows/visuals` é um visual. O nome do arquivo, sem o `.ps1`, é o nome que aparece no menu e no `config.json` do usuário.
 
 1. Copie um visual parecido com o que você quer: `mascot.ps1` para pixel art, `spark.ps1` ou `number.ps1` para formas e texto.
 2. Desenhe. O arquivo devolve um scriptblock que recebe três parâmetros:
@@ -93,11 +131,12 @@ Regras:
 
 ## Convenções
 
-- **Só ASCII nos `.ps1`.** O PowerShell 5.1 lê um arquivo sem BOM como ANSI. Acentos entram por `[char]0xE1` e afins.
+- **Uma linguagem por camada.** Providers em Python, telas na tecnologia do sistema. Lógica de provider não se repete em PowerShell.
+- **Só ASCII nos `.ps1`.** O PowerShell 5.1 lê um arquivo sem BOM como ANSI. Acentos entram por `[char]0xE1` e afins. Nas mensagens que o Python imprime, também ASCII: o console do Windows pode não estar em UTF-8.
 - **Comentários curtos**, de uma ou duas linhas, dizendo o que o código faz.
 - **PowerShell 5.1**, que é o que vem no Windows. C# dentro de `Add-Type` precisa compilar como C# 5 (sem `=>` em membro nem `$"..."`).
 - **Tooltip com até 63 caracteres.** O `NotifyIcon.Text` lança exceção acima disso. O `tray.ps1` corta, mas mantenha o texto curto.
-- **Item novo na raiz do pacote** entra nas listas do `bin/install.ps1` (`$package`) e do `bin/pack.ps1`. Arquivo dentro de `bin`, `src` ou `docs` entra sozinho.
+- **Item novo na raiz do pacote** entra nas listas do `platforms/windows/install.ps1` (`$package`) e do `bin/pack.ps1`. Arquivo dentro de `bin`, `providers`, `platforms` ou `docs` entra sozinho.
 - Mudou um visual? Rode o `render-preview.ps1` e inclua a imagem nova no commit.
 
 ## Branches, commits e versões
@@ -146,10 +185,12 @@ O Claude Code chama o status line a cada atualização da interface e manda um J
 }
 ```
 
-O `resets_at` é um epoch Unix em segundos (UTC). O `statusline.py` grava o JSON bruto em `~/.usage-tray/raw/claude.json` e traduz o `rate_limits` para o contrato do cache em `~/.usage-tray/usage/claude.json`. A `five_hour` vira a janela principal (18000 s), e a `seven_day` a secundária (604800 s). A escrita é atômica (`.tmp` e depois `os.replace`), e ele não imprime nada. O `statusline.ps1` faz o mesmo, para máquinas sem Python.
+O `resets_at` é um epoch Unix em segundos (UTC). O `providers/claude/statusline.py` grava o JSON bruto em `~/.usage-tray/raw/claude.json` e passa a entrada para o `ClaudeProvider.read`, que traduz o `rate_limits` em janelas: a `five_hour` vira a principal (18000 s), e a `seven_day` a secundária (604800 s). O `write_usage` grava o contrato em `~/.usage-tray/usage/claude.json`, com escrita atômica. Nada é impresso.
+
+O `ClaudeProvider.install` grava no `settings.json` um `statusLine` com `python "<pasta instalada>/providers/claude/statusline.py"`, com backup em `.bak-usage-tray`. O `preflight` recusa a instalação quando já existe um `statusLine` de outra ferramenta, reconhecido por não conter `usage-tray` no comando.
 
 ### Cache de uso
-O status line e o ícone só conversam pelo `~/.usage-tray/usage/<provider>.json`, no formato do [`docs/usage-cache.md`](docs/usage-cache.md). O ícone não conhece o JSON do Claude Code: lê as janelas pelo `Read-UsageCache`, usa a primeira para a cor e os avisos e deriva os rótulos ("5h", "Sem") da duração. Uma fonte nova de uso só precisa gravar esse arquivo pelo `usage_cache.py` ou pelo `lib/usage.ps1`. Os nomes dos campos do JSON aparecem só nesses dois módulos: mudança no contrato começa neles, no `docs/usage-cache.md` e no schema.
+Providers e telas só conversam pelo `~/.usage-tray/usage/<provider>.json`, no formato do [`docs/usage-cache.md`](docs/usage-cache.md). O ícone não conhece o JSON do Claude Code: lê as janelas pelo `Read-UsageCache`, usa a primeira para a cor e os avisos e deriva os rótulos ("5h", "Sem") da duração. Os nomes dos campos do JSON aparecem só no `providers/usage_cache.py` (escrita) e no `platforms/windows/lib/usage.ps1` (leitura): mudança no contrato começa neles, no `docs/usage-cache.md` e no schema.
 
 ### Ícone
 - Desenhado no tamanho que o Windows reserva na bandeja, lido de `SM_CXSMICON` pela DPI. Se a escala da tela mudar, é preciso reiniciar o ícone.
@@ -167,7 +208,7 @@ Os submenus "Visual", "Aviso" e "Intervalo" saem do `New-ChoiceMenu`, no `tray.p
 @{ Text = 'Amarelo 60%, vermelho 85%'; Values = @{ amarelo_acima_de = 60; vermelho_acima_de = 85 } }
 ```
 
-O clique grava as chaves no `~/.usage-tray/config.json` (`Save-Config`) e relê tudo. A cada abertura do submenu, fica marcada a opção cujas chaves batem com o config atual. Se nenhuma bate, como num valor editado à mão, nenhuma fica marcada. Para criar uma opção, basta acrescentar uma linha. Para criar um ajuste novo, crie a chave no `tray.default.json`, leia ela no `Update-Tray` e documente na tabela do README.
+O clique grava as chaves no `~/.usage-tray/config.json` (`Save-Config`) e relê tudo. A cada abertura do submenu, fica marcada a opção cujas chaves batem com o config atual. Se nenhuma bate, como num valor editado à mão, nenhuma fica marcada. Para criar uma opção, basta acrescentar uma linha. Para criar um ajuste novo, crie a chave no `config.default.json`, leia ela no `Update-Tray` e documente na tabela do README.
 
 O submenu "Cores" hospeda o `UsageTray.RangeSlider` (C# no `lib/menu.ps1`) num `ToolStripControlHost`. São dois pontos, amarelo e vermelho, que não se cruzam, com passo de 5%. A trilha usa as cores do `Get-UsageColors` do `lib/icon.ps1`, as mesmas do ícone. O controle só conhece `Low`, `High` e o evento `ValueChanged`. Quem liga ele às chaves do config é o `tray.ps1`: cada passo grava o `config.json` e redesenha o ícone, que serve de prévia. Pelo teclado, as setas movem o ponto ativo e o Tab alterna entre os dois. O tema chega pelo `SetTheme`, chamado a cada abertura junto com o renderer.
 
@@ -182,11 +223,11 @@ Sessões com `CLAUDE_CONFIG_DIR` diferente sobrescrevem o mesmo cache, e o ícon
 | Sintoma | Onde olhar |
 |---|---|
 | Ícone sempre `--` | O `~/.usage-tray/usage/claude.json` existe e tem `"schema": 1`? Se não existe, confira se o `~/.usage-tray/raw/claude.json` ainda tem `rate_limits`. Com `USAGE_TRAY_HOME` definido, o status line (processo do Claude Code) e o ícone precisam enxergar o mesmo valor. |
-| `raw/claude.json` sem `rate_limits` ou com formato diferente | O Claude Code mudou o JSON do status line. Ajuste só a tradução no `statusline.py` e no `statusline.ps1`: o contrato do cache e o ícone não mudam. |
-| `raw/claude.json` não se atualiza | O status line não está rodando. Confira a chave `statusLine` no `settings.json`, se o `python` está no PATH e o erro com `echo {} \| python src/statusline.py`. |
-| Instalador falha com "Falha ao gravar o settings.json" | O `settings.json` não é um JSON válido. Corrija (o backup fica em `.bak-usage-tray`) e rode de novo. |
-| Caminho com espaço quebra o comando | O PowerShell 5.1 remove aspas de argumentos passados a executáveis. Por isso o comando vai ao `settings_edit.py` pela variável `USAGE_TRAY_COMMAND`. |
-| Ícone sumiu | O processo morreu. Rode `powershell -STA -File src\tray.ps1` num terminal visível para ver o erro. |
+| `raw/claude.json` sem `rate_limits` ou com formato diferente | O Claude Code mudou o JSON do status line. Ajuste só o `ClaudeProvider.read`: o contrato do cache e as telas não mudam. |
+| `raw/claude.json` não se atualiza | O status line não está rodando. Confira a chave `statusLine` no `settings.json`, se o `python` está no PATH e o erro com `echo {} \| python providers/claude/statusline.py`. |
+| Instalador diz que o `settings.json` não é um JSON válido | Corrija o arquivo (o backup fica em `.bak-usage-tray`) e rode de novo. O `preflight` confere isso antes de alterar qualquer coisa. |
+| Instalador pede o Python | O `python` não está no PATH ou é mais velho que 3.8. Instale (`winget install Python.Python.3.12`), abra um terminal novo e rode de novo. |
+| Ícone sumiu | O processo morreu. Rode `powershell -STA -File platforms\windows\tray.ps1` num terminal visível para ver o erro. |
 | Mudança no `~/.usage-tray/config.json` não aplica | JSON inválido faz o ícone usar só os padrões. Valide o arquivo. |
 | Horário de reset errado | O `resets_at` do Claude Code deixou de ser epoch em segundos. Confira no `raw/claude.json` e ajuste a tradução no status line. |
 | Acento quebrado no tooltip ou no menu | Algum `.ps1` ganhou caractere fora do ASCII. |
