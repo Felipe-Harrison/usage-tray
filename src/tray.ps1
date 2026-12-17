@@ -17,10 +17,12 @@ if (-not $created) { exit }
 
 . (Join-Path $PSScriptRoot 'lib\icon.ps1')
 . (Join-Path $PSScriptRoot 'lib\menu.ps1')
+. (Join-Path $PSScriptRoot 'lib\usage.ps1')
 
 $root = Split-Path $PSScriptRoot -Parent
-$cachePath = Join-Path $root 'data\usage-cache.json'
-$configPath = Join-Path $root 'config\tray.json'
+$provider = 'claude'
+$stateDir = Get-UsageStateDir
+$configPath = Join-Path $stateDir 'config.json'
 $defaultsPath = Join-Path $root 'config\tray.default.json'
 $a = [char]0xE1
 
@@ -29,7 +31,7 @@ function Read-JsonFile([string]$path) {
     try { return Get-Content $path -Raw -Encoding UTF8 | ConvertFrom-Json } catch { return $null }
 }
 
-# config\tray.json sobrepoe, chave a chave, o config\tray.default.json.
+# O config.json do usuario sobrepoe, chave a chave, o config\tray.default.json do pacote.
 function Read-Config {
     $cfg = @{}
     foreach ($file in (Read-JsonFile $defaultsPath), (Read-JsonFile $configPath)) {
@@ -38,8 +40,9 @@ function Read-Config {
     return $cfg
 }
 
-# Grava no config\tray.json as chaves do hashtable, preservando as demais.
+# Grava no config.json do usuario as chaves do hashtable, preservando as demais.
 function Save-Config([hashtable]$values) {
+    New-Item -ItemType Directory -Force $stateDir | Out-Null
     $file = Read-JsonFile $configPath
     if (-not $file) { $file = [pscustomobject]@{} }
     foreach ($k in $values.Keys) { $file | Add-Member -NotePropertyName $k -NotePropertyValue $values[$k] -Force }
@@ -63,8 +66,9 @@ function Set-StartWithWindows([bool]$enabled) {
     $shortcut.Save()
 }
 
-# Sem config\tray.json, o arquivo nasce com os padroes para servir de modelo.
+# Sem config.json, o arquivo nasce com os padroes para servir de modelo.
 function Open-ConfigFile {
+    New-Item -ItemType Directory -Force $stateDir | Out-Null
     if (-not (Test-Path $configPath)) { Copy-Item $defaultsPath $configPath }
     Start-Process notepad.exe "`"$configPath`""
 }
@@ -73,6 +77,13 @@ function Format-Age([int]$seconds) {
     if ($seconds -lt 90) { return 'agora' }
     if ($seconds -lt 3600) { return "h$a $([math]::Round($seconds / 60))min" }
     return "h$a $([math]::Round($seconds / 3600, 1))h"
+}
+
+# Rotulo curto da janela pela duracao: 'Sem' para 7 dias, dias inteiros em 'd', o resto em horas.
+function Format-WindowLabel([long]$seconds) {
+    if ($seconds -eq 7 * 86400) { return 'Sem' }
+    if ($seconds -ge 86400 -and $seconds % 86400 -eq 0) { return "$($seconds / 86400)d" }
+    return "$([math]::Round($seconds / 3600))h"
 }
 
 function Format-Reset([long]$epoch, [bool]$withDay) {
@@ -107,41 +118,50 @@ function Update-Tray {
     $script:cfg = Read-Config
     $ms = 1000 * [int]$script:cfg.intervalo_segundos
     if ($ms -ge 1000 -and $timer.Interval -ne $ms) { $timer.Interval = $ms }
-    $cache = Read-JsonFile $cachePath
-    if (-not $cache) {
+    $usage = Read-UsageCache $provider
+    if (-not $usage) {
         Set-TrayIcon (New-UsageState $null $null $script:cfg)
         $notify.Text = 'Claude: sem dados (abra uma sess' + [char]0xE3 + 'o)'
+        $script:details = 'Sem dados ainda.'
         return
     }
+    # A primeira janela e a principal: define a cor e os avisos; a segunda entra no visual e no texto.
     $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
-    $age = Format-Age ($now - [long]$cache.updated_at)
-    $five = $cache.rate_limits.five_hour
-    $week = $cache.rate_limits.seven_day
-    $fiveLive = $five -and $now -lt [long]$five.resets_at
-    $weekLive = $week -and $now -lt [long]$week.resets_at
-    $weekPct = if ($weekLive) { [double]$week.used_percentage } else { $null }
+    $age = Format-Age ($now - $usage.UpdatedAt)
+    $windows = $usage.Windows
+    $primary = $windows[0]
+    $secondary = if ($windows.Count -gt 1) { $windows[1] } else { $null }
+    $primaryLabel = Format-WindowLabel $primary.WindowSeconds
+    $primaryLive = $now -lt $primary.ResetsAt
+    $secondaryLive = $secondary -and $now -lt $secondary.ResetsAt
+    $secondaryPct = if ($secondaryLive) { $secondary.UsedPercentage } else { $null }
 
-    if (-not $fiveLive) {
-        Set-TrayIcon (New-UsageState $null $weekPct $script:cfg)
-        $fiveText = '5h: janela renovada'
+    if (-not $primaryLive) {
+        Set-TrayIcon (New-UsageState $null $secondaryPct $script:cfg)
+        $lines = @("${primaryLabel}: janela renovada")
     } else {
-        $pct = [double]$five.used_percentage
-        Set-TrayIcon (New-UsageState $pct $weekPct $script:cfg)
-        $fiveText = "5h: $([math]::Round($pct))% reset $(Format-Reset $five.resets_at $false)"
+        $pct = $primary.UsedPercentage
+        $reset = Format-Reset $primary.ResetsAt ($primary.WindowSeconds -gt 86400)
+        Set-TrayIcon (New-UsageState $pct $secondaryPct $script:cfg)
+        $lines = @("${primaryLabel}: $([math]::Round($pct))% reset $reset")
         foreach ($limit in @($script:cfg.aviso_acima_de)) {
-            $key = "$($five.resets_at)-$limit"
+            $key = "$($primary.ResetsAt)-$limit"
             if ($pct -ge $limit -and -not $script:alerted[$key]) {
                 $script:alerted[$key] = $true
-                $notify.ShowBalloonTip(5000, 'Claude Code', "Janela de 5h em $([math]::Round($pct))%. Reset $(Format-Reset $five.resets_at $false).", 'Warning')
+                $notify.ShowBalloonTip(5000, 'Claude Code', "Janela de $primaryLabel em $([math]::Round($pct))%. Reset $reset.", 'Warning')
             }
         }
     }
 
-    if (-not $weekLive) { $weekText = 'Sem: renovada' }
-    else { $weekText = "Sem: $([math]::Round($weekPct))% reset $(Format-Reset $week.resets_at $true)" }
+    if ($secondary) {
+        $secondaryLabel = Format-WindowLabel $secondary.WindowSeconds
+        if (-not $secondaryLive) { $lines += "${secondaryLabel}: renovada" }
+        else { $lines += "${secondaryLabel}: $([math]::Round($secondaryPct))% reset $(Format-Reset $secondary.ResetsAt ($secondary.WindowSeconds -gt 86400))" }
+    }
 
-    $script:details = "$fiveText`n$weekText`nLido $age"
-    $tip = "$fiveText`n$weekText`n$age"
+    $text = $lines -join "`n"
+    $script:details = "$text`nLido $age"
+    $tip = "$text`n$age"
     if ($tip.Length -gt 63) { $tip = $tip.Substring(0, 63) }
     $notify.Text = $tip
 }

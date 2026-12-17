@@ -1,9 +1,13 @@
-# Remove o icone de uso: processo, atalho de inicializacao, statusLine proprio e a pasta.
+# Remove o icone de uso: processo, atalho de inicializacao, statusLine proprio, a pasta instalada e o estado do usuario.
+# Com -KeepData, o estado (config.json e cache) fica em USAGE_TRAY_HOME ou ~/.usage-tray.
 param(
-    [string]$ClaudeDir = $(if ($env:CLAUDE_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR } else { Join-Path $env:USERPROFILE '.claude' })
+    [string]$ClaudeDir = $(if ($env:CLAUDE_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR } else { Join-Path $env:USERPROFILE '.claude' }),
+    [switch]$KeepData
 )
 $dst = Join-Path $ClaudeDir 'usage-tray'
 $settingsPath = Join-Path $ClaudeDir 'settings.json'
+. (Join-Path (Split-Path $PSScriptRoot -Parent) 'src\lib\usage.ps1')
+$state = Get-UsageStateDir
 
 Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" |
     Where-Object { $_.CommandLine -like '*usage-tray\*tray.ps1*' } |
@@ -28,4 +32,6 @@ if (Test-Path $settingsPath) {
 }
 
 Remove-Item $dst -Recurse -Force -ErrorAction SilentlyContinue
+if ($KeepData) { Write-Host "Estado mantido em $state." }
+else { Remove-Item $state -Recurse -Force -ErrorAction SilentlyContinue }
 Write-Host 'Desinstalado.' -ForegroundColor Green

@@ -67,7 +67,7 @@ for ($r = 0; $r -lt $names.Count; $r++) {
     }
 }
 
-$g.DrawString("limites, aviso e visual ajust" + [char]0xE1 + "veis em config/tray.json", $fSub, $muted, $pad + 2, $height - $pad - 14)
+$g.DrawString("limites, aviso e visual ajust" + [char]0xE1 + "veis no menu Configura" + [char]0xE7 + [char]0xF5 + "es", $fSub, $muted, $pad + 2, $height - $pad - 14)
 
 New-Item -ItemType Directory -Force (Split-Path $Out -Parent) | Out-Null
 $canvas.Save($Out, [System.Drawing.Imaging.ImageFormat]::Png)

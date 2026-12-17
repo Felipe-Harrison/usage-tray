@@ -19,25 +19,34 @@ usage-tray/
     lib/
       icon.ps1             carrega os visuais e transforma o desenho em ícone
       menu.ps1             tema do menu de contexto (claro/escuro, cantos arredondados) e slider
+      usage.ps1            contrato do cache em PowerShell: pasta de estado, leitura e escrita
     visuals/               um arquivo por visual do ícone
       mascot.ps1
       number.ps1
       spark.ps1
-    statusline.py          status line: grava o cache (sem saída no terminal)
+    usage_cache.py         contrato do cache em Python: pasta de estado e escrita
+    statusline.py          status line: traduz o JSON do Claude Code para o cache (sem saída no terminal)
     statusline.ps1         o mesmo status line em PowerShell, para máquina sem Python
     settings_edit.py       grava ou remove o statusLine do settings.json, preservando o resto
   config/
-    tray.default.json      valores padrão (versionado)
-    tray.json              ajuste local do usuário (fora do git)
-  data/                    gerado em uso (fora do git)
-    usage-cache.json       último uso lido
-    raw-last.json          último JSON bruto do Claude Code: primeiro lugar a olhar em bug
+    tray.default.json      valores padrão
   docs/
+    usage-cache.md         contrato do cache entre providers e telas
+    usage-cache.schema.json  o mesmo contrato em JSON Schema
     INSTALL-PROMPT.md      prompt para o Claude Code instalar quando o instalador não consegue
     img/estados.png        imagem do README, gerada pelo render-preview.ps1
 ```
 
-Os scripts acham as outras pastas a partir da própria localização. Por isso, a pasta inteira pode morar em qualquer lugar.
+Os scripts acham as outras pastas do pacote a partir da própria localização. Por isso, a pasta inteira pode morar em qualquer lugar.
+
+O estado do usuário fica fora do pacote e do git, em `USAGE_TRAY_HOME` ou `~/.usage-tray` (`%USERPROFILE%\.usage-tray` no Windows):
+
+```
+~/.usage-tray/
+  config.json              ajustes do usuário; sobrepõe o config/tray.default.json
+  usage/claude.json        último uso lido, no contrato do docs/usage-cache.md
+  raw/claude.json          último JSON bruto do Claude Code: primeiro lugar a olhar em bug
+```
 
 ## Ambiente de desenvolvimento
 
@@ -45,10 +54,11 @@ Os scripts acham as outras pastas a partir da própria localização. Por isso, 
 2. Depois de editar, rode `install.cmd` de novo: ele reinstala e reinicia o ícone.
    Edite sempre o clone: a pasta `<config>/usage-tray` é sobrescrita a cada instalação.
 3. Para ver erros, rode o ícone num terminal visível: `powershell -STA -File src\tray.ps1`. Feche antes a instância da bandeja (botão direito, "Sair"), porque só uma roda por vez.
+4. Para testar sem mexer nas suas configurações e no seu cache, aponte o `USAGE_TRAY_HOME` para uma pasta descartável antes de rodar os scripts: `$env:USAGE_TRAY_HOME = "$env:TEMP\usage-tray-teste"`.
 
 ## Criar um visual
 
-Cada arquivo de `src/visuals` é um visual. O nome do arquivo, sem o `.ps1`, é o nome que aparece no menu e no `config/tray.json`.
+Cada arquivo de `src/visuals` é um visual. O nome do arquivo, sem o `.ps1`, é o nome que aparece no menu e no `config.json` do usuário.
 
 1. Copie um visual parecido com o que você quer: `mascot.ps1` para pixel art, `spark.ps1` ou `number.ps1` para formas e texto.
 2. Desenhe. O arquivo devolve um scriptblock que recebe três parâmetros:
@@ -96,15 +106,16 @@ O projeto segue git flow:
 
 | Branch | Papel | Recebe |
 |---|---|---|
-| `main` | versão oficial; cada versão vira uma release com o zip | PR da `develop`, por **rebase** |
+| `main` | versão oficial; cada versão vira uma release com o zip | PR da `develop`, por **merge commit** |
 | `develop` | prévia da próxima versão | PR de `feature/*`, por **squash** |
 | `feature/<nome>` | uma mudança por branch, criada a partir da `develop` | seus commits |
+| `hotfix/<nome>` | correção urgente, criada a partir da `main` | seus commits |
 
 Commits e títulos de PR seguem o [Conventional Commits](https://www.conventionalcommits.org/pt-br/), com o tipo em inglês e a descrição em português. O tipo define a próxima versão:
 
 | Tipo | Versão | Exemplo |
 |---|---|---|
-| `feat!:`, `fix!:` ou `BREAKING CHANGE:` no corpo | major (1.0.0 → 2.0.0) | `feat!: troca o formato do tray.json` |
+| `feat!:`, `fix!:` ou `BREAKING CHANGE:` no corpo | major (1.0.0 → 2.0.0) | `feat!: troca o formato do config.json` |
 | `feat:` | minor (0.1.0 → 0.2.0) | `feat: menu de configuração no botão direito` |
 | `fix:` | patch (0.2.0 → 0.2.1) | `fix: slider não grava ao usar o teclado` |
 | `docs:`, `chore:`, `refactor:`, `perf:`, `test:`, `ci:`, `build:`, `style:`, `revert:` | não gera release | `docs: explica o slider no CONTRIBUTING` |
@@ -113,15 +124,13 @@ O escopo é opcional: `feat(menu): ...`. Como o PR para a `develop` entra por sq
 
 ### Lançar uma versão
 1. Abra um PR da `develop` para a `main`. O job `preview` mostra no resumo a versão que o merge vai gerar e a prévia das notas.
-2. Faça o merge com **Rebase and merge**. O job `release` gera o zip com o `bin/pack.ps1`, cria a tag `vX.Y.Z` e publica a release, com as notas agrupadas em novidades, correções e mudanças que quebram.
-3. Realinhe a `develop` com a `main`. O rebase reescreve os hashes, e sem isso o próximo PR mostraria os mesmos commits de novo:
+2. Faça o merge com **Create a merge commit**. O job `release` gera o zip com o `bin/pack.ps1`, cria a tag `vX.Y.Z` e publica a release, com as notas agrupadas em novidades, correções e mudanças que quebram.
 
-   ```
-   git checkout develop
-   git fetch origin
-   git reset --hard origin/main
-   git push --force-with-lease origin develop
-   ```
+O merge commit leva os commits da `develop` para a `main` sem reescrever nada, então a `develop` segue sem ajuste para a próxima versão. Para ver só as releases no histórico, use `git log --first-parent main`.
+
+### Corrigir uma versão publicada
+1. Crie `hotfix/<nome>` a partir da `main`, corrija e abra o PR para a `main` com título `fix: ...`. O merge gera a versão patch.
+2. Abra um PR da `main` para a `develop`, para a correção entrar também na próxima versão.
 
 Sem `feat`, `fix` ou breaking change desde a última tag, o push na `main` não gera release. Se a tag calculada já existir, o job também termina sem erro. Para conferir a versão antes do PR, rode `bin\release-info.ps1` no clone.
 
@@ -137,7 +146,10 @@ O Claude Code chama o status line a cada atualização da interface e manda um J
 }
 ```
 
-O `resets_at` é um epoch Unix em segundos (UTC). O `statusline.py` grava o JSON bruto em `data/raw-last.json` e o bloco `rate_limits` em `data/usage-cache.json`, com `updated_at`. A escrita do cache é atômica (`.tmp` e depois `os.replace`). Ele não imprime nada.
+O `resets_at` é um epoch Unix em segundos (UTC). O `statusline.py` grava o JSON bruto em `~/.usage-tray/raw/claude.json` e traduz o `rate_limits` para o contrato do cache em `~/.usage-tray/usage/claude.json`. A `five_hour` vira a janela principal (18000 s), e a `seven_day` a secundária (604800 s). A escrita é atômica (`.tmp` e depois `os.replace`), e ele não imprime nada. O `statusline.ps1` faz o mesmo, para máquinas sem Python.
+
+### Cache de uso
+O status line e o ícone só conversam pelo `~/.usage-tray/usage/<provider>.json`, no formato do [`docs/usage-cache.md`](docs/usage-cache.md). O ícone não conhece o JSON do Claude Code: lê as janelas pelo `Read-UsageCache`, usa a primeira para a cor e os avisos e deriva os rótulos ("5h", "Sem") da duração. Uma fonte nova de uso só precisa gravar esse arquivo pelo `usage_cache.py` ou pelo `lib/usage.ps1`. Os nomes dos campos do JSON aparecem só nesses dois módulos: mudança no contrato começa neles, no `docs/usage-cache.md` e no schema.
 
 ### Ícone
 - Desenhado no tamanho que o Windows reserva na bandeja, lido de `SM_CXSMICON` pela DPI. Se a escala da tela mudar, é preciso reiniciar o ícone.
@@ -155,13 +167,13 @@ Os submenus "Visual", "Aviso" e "Intervalo" saem do `New-ChoiceMenu`, no `tray.p
 @{ Text = 'Amarelo 60%, vermelho 85%'; Values = @{ amarelo_acima_de = 60; vermelho_acima_de = 85 } }
 ```
 
-O clique grava as chaves no `config/tray.json` (`Save-Config`) e relê tudo. A cada abertura do submenu, fica marcada a opção cujas chaves batem com o config atual. Se nenhuma bate, como num valor editado à mão, nenhuma fica marcada. Para criar uma opção, basta acrescentar uma linha. Para criar um ajuste novo, crie a chave no `tray.default.json`, leia ela no `Update-Tray` e documente na tabela do README.
+O clique grava as chaves no `~/.usage-tray/config.json` (`Save-Config`) e relê tudo. A cada abertura do submenu, fica marcada a opção cujas chaves batem com o config atual. Se nenhuma bate, como num valor editado à mão, nenhuma fica marcada. Para criar uma opção, basta acrescentar uma linha. Para criar um ajuste novo, crie a chave no `tray.default.json`, leia ela no `Update-Tray` e documente na tabela do README.
 
-O submenu "Cores" hospeda o `UsageTray.RangeSlider` (C# no `lib/menu.ps1`) num `ToolStripControlHost`. São dois pontos, amarelo e vermelho, que não se cruzam, com passo de 5%. A trilha usa as cores do `Get-UsageColors` do `lib/icon.ps1`, as mesmas do ícone. O controle só conhece `Low`, `High` e o evento `ValueChanged`. Quem liga ele às chaves do config é o `tray.ps1`: cada passo grava o `tray.json` e redesenha o ícone, que serve de prévia. Pelo teclado, as setas movem o ponto ativo e o Tab alterna entre os dois. O tema chega pelo `SetTheme`, chamado a cada abertura junto com o renderer.
+O submenu "Cores" hospeda o `UsageTray.RangeSlider` (C# no `lib/menu.ps1`) num `ToolStripControlHost`. São dois pontos, amarelo e vermelho, que não se cruzam, com passo de 5%. A trilha usa as cores do `Get-UsageColors` do `lib/icon.ps1`, as mesmas do ícone. O controle só conhece `Low`, `High` e o evento `ValueChanged`. Quem liga ele às chaves do config é o `tray.ps1`: cada passo grava o `config.json` e redesenha o ícone, que serve de prévia. Pelo teclado, as setas movem o ponto ativo e o Tab alterna entre os dois. O tema chega pelo `SetTheme`, chamado a cada abertura junto com o renderer.
 
 ### Duas contas ao mesmo tempo
 Sessões com `CLAUDE_CONFIG_DIR` diferente sobrescrevem o mesmo cache, e o ícone alterna entre as contas. O JSON do status line não traz identificação de conta. Para separar:
-1. Gravar um cache por conta em `data/`, com o nome derivado do `CLAUDE_CONFIG_DIR`, que o processo do status line herda.
+1. Gravar um cache por conta em `~/.usage-tray/usage/`, com o `provider` derivado do `CLAUDE_CONFIG_DIR`, que o processo do status line herda (por exemplo `claude-trabalho`).
 2. Fazer o `tray.ps1` ler vários caches: um ícone por conta, ou a conta de maior uso.
 3. Lembrar que cada diretório de config tem o próprio `settings.json` e precisa da chave `statusLine`.
 
@@ -169,14 +181,14 @@ Sessões com `CLAUDE_CONFIG_DIR` diferente sobrescrevem o mesmo cache, e o ícon
 
 | Sintoma | Onde olhar |
 |---|---|
-| Ícone sempre `--` | O `data/usage-cache.json` existe? Se não existe, confira se o `data/raw-last.json` ainda tem `rate_limits`. |
-| `raw-last.json` sem `rate_limits` ou com formato diferente | O Claude Code mudou o contrato do status line. Ajuste a leitura no `statusline.py` e no `Update-Tray`. |
-| `raw-last.json` não se atualiza | O status line não está rodando. Confira a chave `statusLine` no `settings.json`, se o `python` está no PATH e o erro com `echo {} \| python src/statusline.py`. |
+| Ícone sempre `--` | O `~/.usage-tray/usage/claude.json` existe e tem `"schema": 1`? Se não existe, confira se o `~/.usage-tray/raw/claude.json` ainda tem `rate_limits`. Com `USAGE_TRAY_HOME` definido, o status line (processo do Claude Code) e o ícone precisam enxergar o mesmo valor. |
+| `raw/claude.json` sem `rate_limits` ou com formato diferente | O Claude Code mudou o JSON do status line. Ajuste só a tradução no `statusline.py` e no `statusline.ps1`: o contrato do cache e o ícone não mudam. |
+| `raw/claude.json` não se atualiza | O status line não está rodando. Confira a chave `statusLine` no `settings.json`, se o `python` está no PATH e o erro com `echo {} \| python src/statusline.py`. |
 | Instalador falha com "Falha ao gravar o settings.json" | O `settings.json` não é um JSON válido. Corrija (o backup fica em `.bak-usage-tray`) e rode de novo. |
 | Caminho com espaço quebra o comando | O PowerShell 5.1 remove aspas de argumentos passados a executáveis. Por isso o comando vai ao `settings_edit.py` pela variável `USAGE_TRAY_COMMAND`. |
 | Ícone sumiu | O processo morreu. Rode `powershell -STA -File src\tray.ps1` num terminal visível para ver o erro. |
-| Mudança no `config/tray.json` não aplica | JSON inválido faz o ícone usar só os padrões. Valide o arquivo. |
-| Horário de reset errado | O `resets_at` deixou de ser epoch em segundos. Confira no `raw-last.json` e ajuste o `Format-Reset`. |
+| Mudança no `~/.usage-tray/config.json` não aplica | JSON inválido faz o ícone usar só os padrões. Valide o arquivo. |
+| Horário de reset errado | O `resets_at` do Claude Code deixou de ser epoch em segundos. Confira no `raw/claude.json` e ajuste a tradução no status line. |
 | Acento quebrado no tooltip ou no menu | Algum `.ps1` ganhou caractere fora do ASCII. |
 | Release não saiu depois do merge na `main` | Veja o resumo do job `release` na aba Actions: sem `feat`/`fix` desde a última tag, não há versão nova. Rode `bin\release-info.ps1` no clone para ver o que ele calcula. |
 | PR para a `develop` vermelho no job `pr-title` | O título não segue o Conventional Commits. Edite o título: o job roda de novo sozinho. |

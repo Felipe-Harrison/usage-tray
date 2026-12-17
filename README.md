@@ -25,17 +25,18 @@ Os números aparecem na primeira interação de uma sessão do Claude Code. O í
 O instalador:
 - copia o pacote para `<config>/usage-tray`, onde `<config>` é o `CLAUDE_CONFIG_DIR`, ou `%USERPROFILE%\.claude` se a variável não existir;
 - grava o `statusLine` no `settings.json`, com backup em `settings.json.bak-usage-tray`;
+- cria a pasta `%USERPROFILE%\.usage-tray`, onde ficam as suas configurações e o cache de uso, separados do código;
 - cria o atalho na pasta Inicializar e sobe o ícone.
 
-Rodar de novo é seguro: o instalador reinstala por cima, preserva o seu `config/tray.json` e reinicia o ícone.
+Rodar de novo é seguro: o instalador reinstala o código por cima, não toca na `.usage-tray` e reinicia o ícone.
 
 **Já usa outro status line?** O instalador para sem alterar nada. Abra o Claude Code na pasta extraída e cole o prompt do [`docs/INSTALL-PROMPT.md`](docs/INSTALL-PROMPT.md): o Claude integra os dois com o seu aval.
 
-**Desinstalar:** `powershell -ExecutionPolicy Bypass -File <config>\usage-tray\bin\uninstall.ps1`. Isso remove o processo, o atalho, o `statusLine` (só se for o nosso) e a pasta.
+**Desinstalar:** `powershell -ExecutionPolicy Bypass -File <config>\usage-tray\bin\uninstall.ps1`. Isso remove o processo, o atalho, o `statusLine` (só se for o nosso), a pasta instalada e a `.usage-tray`. Para manter as suas configurações, acrescente `-KeepData`.
 
 ## Configuração
 
-O submenu "Configurações" do botão direito ajusta as cores, o aviso, o intervalo e o início com o Windows. Ele grava no `config/tray.json`, que sobrepõe, chave a chave, os padrões do `config/tray.default.json`. O item "Abrir configuração" abre esse arquivo para os ajustes que o menu não cobre:
+O submenu "Configurações" do botão direito ajusta as cores, o aviso, o intervalo e o início com o Windows. Ele grava no `%USERPROFILE%\.usage-tray\config.json`, que sobrepõe, chave a chave, os padrões do `config/tray.default.json` do pacote. Para guardar esse estado em outra pasta, defina a variável de ambiente `USAGE_TRAY_HOME`. O item "Abrir configuração" abre esse arquivo para os ajustes que o menu não cobre:
 
 ```json
 {
@@ -59,10 +60,10 @@ Mudanças pelo menu valem na hora. Mudanças feitas direto no arquivo valem no c
 ## Como funciona
 
 ```
-Claude Code ──(JSON via stdin)──> src/statusline.py ──> data/usage-cache.json <──(a cada 30s)── src/tray.ps1 ──> ícone
+Claude Code ──(JSON via stdin)──> src/statusline.py ──> ~/.usage-tray/usage/claude.json <──(a cada 30s)── src/tray.ps1 ──> ícone
 ```
 
-O Claude Code manda ao status line um JSON com o bloco `rate_limits`. O status line grava esse bloco num cache, e o ícone lê o cache. Por isso o dado só se atualiza enquanto há uma sessão do Claude Code aberta. Com tudo fechado, o ícone mostra a última leitura, e o tooltip diz há quanto tempo ela foi feita.
+O Claude Code manda ao status line um JSON com o bloco `rate_limits`. O status line traduz esse bloco para o formato de cache do projeto, e o ícone lê o cache. Esse formato é um contrato documentado em [`docs/usage-cache.md`](docs/usage-cache.md): qualquer fonte de uso que grave nele aparece no ícone. Por isso o dado só se atualiza enquanto há uma sessão do Claude Code aberta. Com tudo fechado, o ícone mostra a última leitura, e o tooltip diz há quanto tempo ela foi feita.
 
 ## Contribuir
 

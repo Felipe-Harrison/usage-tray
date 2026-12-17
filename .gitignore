@@ -1,8 +1,2 @@
-# Gerado em uso: cache e JSON bruto da sessao
-data/
-
-# Ajuste local; os padroes ficam em config/tray.default.json
-config/tray.json
-
 *.tmp
 *.zip

@@ -4,11 +4,13 @@ param(
     [switch]$NoStart
 )
 $ErrorActionPreference = 'Stop'
-# Itens do pacote; o config\tray.json do usuario nunca e sobrescrito.
+# Itens do pacote; o estado do usuario fica em $state, fora da pasta instalada.
 $package = 'install.cmd', 'README.md', 'CONTRIBUTING.md', 'LICENSE', 'bin', 'src', 'docs', 'config\tray.default.json'
 $src = Split-Path $PSScriptRoot -Parent
 $dst = Join-Path $ClaudeDir 'usage-tray'
 $settingsPath = Join-Path $ClaudeDir 'settings.json'
+. (Join-Path $src 'src\lib\usage.ps1')
+$state = Get-UsageStateDir
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 
 function Test-Python {
@@ -32,13 +34,18 @@ if (Test-Path $settingsPath) {
 Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" |
     Where-Object { $_.CommandLine -like '*usage-tray\*tray.ps1*' } |
     ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
-New-Item -ItemType Directory -Force $dst, (Join-Path $dst 'data'), (Join-Path $dst 'config') | Out-Null
+New-Item -ItemType Directory -Force $dst, (Join-Path $dst 'config'), $state | Out-Null
 if ((Resolve-Path $src).Path -ne (Resolve-Path $dst).Path) {
     foreach ($item in $package) { Copy-Item (Join-Path $src $item) ([IO.Path]::Combine($dst, (Split-Path $item -Parent))) -Recurse -Force }
 }
-$userConfig = Join-Path $dst 'config\tray.json'
+# Um config\tray.json na pasta instalada vira o config.json do usuario; a pasta data dela e descartada.
+$userConfig = Join-Path $state 'config.json'
+$legacyConfig = Join-Path $dst 'config\tray.json'
+if ((Test-Path $legacyConfig) -and -not (Test-Path $userConfig)) { Move-Item $legacyConfig $userConfig }
+Remove-Item $legacyConfig, (Join-Path $dst 'data') -Recurse -Force -ErrorAction SilentlyContinue
 if (-not (Test-Path $userConfig)) { Copy-Item (Join-Path $dst 'config\tray.default.json') $userConfig }
 Get-ChildItem $dst -Recurse -File | Unblock-File
+Write-Host "Estado do usuario: $state"
 
 # 3. statusLine no settings.json.
 $dstFwd = $dst -replace '\\', '/'

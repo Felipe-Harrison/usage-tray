@@ -1,4 +1,4 @@
-# Gera o zip distribuivel do pacote, sem a pasta data nem o config\tray.json local.
+# Gera o zip distribuivel do pacote; o estado do usuario fica fora dele, em ~/.usage-tray.
 param([string]$Out = (Join-Path $env:USERPROFILE 'Downloads\usage-tray.zip'))
 $root = Split-Path $PSScriptRoot -Parent
 $stage = Join-Path $env:TEMP 'usage-tray-pack'
