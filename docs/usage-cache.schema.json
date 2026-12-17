@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Felipe-Harrison/usage-tray/docs/usage-cache.schema.json",
+  "title": "usage-tray: cache de uso de um provider",
+  "description": "Arquivo usage/<provider>.json dentro de USAGE_TRAY_HOME ou ~/.usage-tray. Contrato entre quem coleta o uso (provider) e quem mostra (tela). Detalhes em docs/usage-cache.md.",
+  "type": "object",
+  "required": ["schema", "provider", "updated_at", "windows"],
+  "properties": {
+    "schema": {
+      "const": 1,
+      "description": "Versao do contrato. Muda so quando um leitor atual deixaria de entender o arquivo."
+    },
+    "provider": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$",
+      "description": "Identificador do provider; igual ao nome do arquivo, sem o .json."
+    },
+    "updated_at": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Momento da leitura, em epoch Unix (segundos, UTC)."
+    },
+    "windows": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Janelas de limite do plano, da principal para a secundaria. A primeira define a cor e os avisos.",
+      "items": {
+        "type": "object",
+        "required": ["id", "window_seconds", "used_percentage", "resets_at"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Identificador estavel da janela dentro do provider, como five_hour."
+          },
+          "window_seconds": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "description": "Duracao da janela em segundos. A tela deriva o rotulo dela (5h, Sem)."
+          },
+          "used_percentage": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Uso da janela, de 0 a 100. Pode passar de 100 se o provider permitir excedente."
+          },
+          "resets_at": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Fim da janela atual, em epoch Unix (segundos, UTC)."
+          }
+        }
+      }
+    }
+  }
+}
