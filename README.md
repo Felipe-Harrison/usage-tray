@@ -7,7 +7,7 @@
 - A cor segue o uso da janela de 5h: verde, amarelo e vermelho, com limites que você ajusta.
 - Passar o mouse mostra os dois percentuais e os horários de reset. O clique esquerdo abre os detalhes num balão.
 - Uma notificação do Windows avisa quando o uso passa de um limite, uma vez por janela.
-- O botão direito abre o menu: atualizar, trocar o visual e sair.
+- O botão direito abre o menu: atualizar, trocar o visual, configurar e sair.
 
 ## Requisitos
 
@@ -35,7 +35,7 @@ Rodar de novo é seguro: o instalador reinstala por cima, preserva o seu `config
 
 ## Configuração
 
-O arquivo `config/tray.json` sobrepõe, chave a chave, os padrões do `config/tray.default.json`:
+O submenu "Configurações" do botão direito ajusta as cores, o aviso, o intervalo e o início com o Windows. Ele grava no `config/tray.json`, que sobrepõe, chave a chave, os padrões do `config/tray.default.json`. O item "Abrir configuração" abre esse arquivo para os ajustes que o menu não cobre:
 
 ```json
 {
@@ -50,11 +50,11 @@ O arquivo `config/tray.json` sobrepõe, chave a chave, os padrões do `config/tr
 | Chave | Efeito |
 |---|---|
 | `visual` | Nome de um arquivo de `src/visuals`, sem o `.ps1`. O submenu "Visual" grava aqui. |
-| `amarelo_acima_de` / `vermelho_acima_de` | Limites de cor, em % da janela de 5h. Abaixo do amarelo, a cor é verde. |
-| `aviso_acima_de` | Lista de % que disparam uma notificação, uma vez por janela de 5h. |
-| `intervalo_segundos` | De quanto em quanto tempo o ícone relê o cache. Só vale depois de reiniciar o ícone. |
+| `amarelo_acima_de` / `vermelho_acima_de` | Limites de cor, em % da janela de 5h. Abaixo do amarelo, a cor é verde. O submenu "Cores" grava aqui. |
+| `aviso_acima_de` | Lista de % que disparam uma notificação, uma vez por janela de 5h. Lista vazia desliga o aviso. O submenu "Aviso" grava aqui. |
+| `intervalo_segundos` | De quanto em quanto tempo o ícone relê o cache. O submenu "Intervalo" grava aqui. |
 
-As outras chaves valem no ciclo seguinte, sem reiniciar.
+Mudanças pelo menu valem na hora. Mudanças feitas direto no arquivo valem no ciclo seguinte, sem reiniciar.
 
 ## Como funciona
 

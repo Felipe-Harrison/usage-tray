@@ -38,11 +38,35 @@ function Read-Config {
     return $cfg
 }
 
-function Save-Visual([string]$visual) {
+# Grava no config\tray.json as chaves do hashtable, preservando as demais.
+function Save-Config([hashtable]$values) {
     $file = Read-JsonFile $configPath
     if (-not $file) { $file = [pscustomobject]@{} }
-    $file | Add-Member -NotePropertyName visual -NotePropertyValue $visual -Force
+    foreach ($k in $values.Keys) { $file | Add-Member -NotePropertyName $k -NotePropertyValue $values[$k] -Force }
     [IO.File]::WriteAllText($configPath, ($file | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding($false)))
+}
+
+function Test-ConfigMatch([hashtable]$values) {
+    foreach ($k in $values.Keys) {
+        if ((@($script:cfg[$k]) -join ',') -ne (@($values[$k]) -join ',')) { return $false }
+    }
+    return $true
+}
+
+$startupLink = Join-Path ([Environment]::GetFolderPath('Startup')) 'Usage Tray.lnk'
+
+function Set-StartWithWindows([bool]$enabled) {
+    if (-not $enabled) { Remove-Item $startupLink -ErrorAction SilentlyContinue; return }
+    $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($startupLink)
+    $shortcut.TargetPath = 'wscript.exe'
+    $shortcut.Arguments = "`"$(Join-Path $root 'bin\start-tray.vbs')`""
+    $shortcut.Save()
+}
+
+# Sem config\tray.json, o arquivo nasce com os padroes para servir de modelo.
+function Open-ConfigFile {
+    if (-not (Test-Path $configPath)) { Copy-Item $defaultsPath $configPath }
+    Start-Process notepad.exe "`"$configPath`""
 }
 
 function Format-Age([int]$seconds) {
@@ -64,6 +88,7 @@ $script:current = $null
 $script:details = 'Sem dados ainda.'
 $script:alerted = @{}
 $script:cfg = Read-Config
+$timer = New-Object System.Windows.Forms.Timer
 
 # Visual desconhecido ou que falha ao desenhar cai no primeiro visual que funcionar.
 function Set-TrayIcon([hashtable]$state) {
@@ -80,6 +105,8 @@ function Set-TrayIcon([hashtable]$state) {
 
 function Update-Tray {
     $script:cfg = Read-Config
+    $ms = 1000 * [int]$script:cfg.intervalo_segundos
+    if ($ms -ge 1000 -and $timer.Interval -ne $ms) { $timer.Interval = $ms }
     $cache = Read-JsonFile $cachePath
     if (-not $cache) {
         Set-TrayIcon (New-UsageState $null $null $script:cfg)
@@ -119,19 +146,52 @@ function Update-Tray {
     $notify.Text = $tip
 }
 
+# Submenu de opcoes exclusivas; cada opcao grava suas chaves e aparece marcada quando o config bate com elas.
+function New-ChoiceMenu([string]$text, [object[]]$choices) {
+    $menuItem = New-Object System.Windows.Forms.ToolStripMenuItem $text
+    foreach ($choice in $choices) {
+        $item = New-Object System.Windows.Forms.ToolStripMenuItem $choice.Text
+        $item.Tag = $choice.Values
+        $item.add_Click({ param($sender, $e) Save-Config $sender.Tag; Update-Tray })
+        $menuItem.DropDownItems.Add($item) | Out-Null
+    }
+    $menuItem.DropDown.add_Opening({
+        param($sender, $e)
+        foreach ($i in $sender.Items) { $i.Checked = Test-ConfigMatch $i.Tag }
+    })
+    return $menuItem
+}
+
 $menu = New-Object System.Windows.Forms.ContextMenuStrip
 $menu.Items.Add('Atualizar', $null, { Update-Tray }) | Out-Null
-$visualMenu = New-Object System.Windows.Forms.ToolStripMenuItem 'Visual'
-foreach ($name in $visuals.Keys) {
-    $item = New-Object System.Windows.Forms.ToolStripMenuItem $name
-    $item.Tag = $name
-    $item.add_Click({ param($sender, $e) Save-Visual $sender.Tag; Update-Tray })
-    $visualMenu.DropDownItems.Add($item) | Out-Null
-}
-$visualMenu.DropDown.add_Opening({
-    foreach ($i in $visualMenu.DropDownItems) { $i.Checked = ($i.Tag -eq $script:cfg.visual) }
-})
-$menu.Items.Add($visualMenu) | Out-Null
+$menu.Items.Add((New-ChoiceMenu 'Visual' @($visuals.Keys | ForEach-Object { @{ Text = $_; Values = @{ visual = $_ } } }))) | Out-Null
+
+$settingsMenu = New-Object System.Windows.Forms.ToolStripMenuItem "Configura$([char]0xE7)$([char]0xF5)es"
+$settingsMenu.DropDownItems.Add((New-ChoiceMenu 'Cores' @(
+    @{ Text = 'Amarelo 50%, vermelho 75%'; Values = @{ amarelo_acima_de = 50; vermelho_acima_de = 75 } }
+    @{ Text = 'Amarelo 60%, vermelho 85%'; Values = @{ amarelo_acima_de = 60; vermelho_acima_de = 85 } }
+    @{ Text = 'Amarelo 70%, vermelho 90%'; Values = @{ amarelo_acima_de = 70; vermelho_acima_de = 90 } }
+))) | Out-Null
+$settingsMenu.DropDownItems.Add((New-ChoiceMenu 'Aviso' @(
+    @{ Text = 'Em 80%'; Values = @{ aviso_acima_de = @(80) } }
+    @{ Text = 'Em 90%'; Values = @{ aviso_acima_de = @(90) } }
+    @{ Text = 'Em 95%'; Values = @{ aviso_acima_de = @(95) } }
+    @{ Text = 'Desligado'; Values = @{ aviso_acima_de = @() } }
+))) | Out-Null
+$settingsMenu.DropDownItems.Add((New-ChoiceMenu 'Intervalo' @(
+    @{ Text = '15 segundos'; Values = @{ intervalo_segundos = 15 } }
+    @{ Text = '30 segundos'; Values = @{ intervalo_segundos = 30 } }
+    @{ Text = '1 minuto'; Values = @{ intervalo_segundos = 60 } }
+    @{ Text = '5 minutos'; Values = @{ intervalo_segundos = 300 } }
+))) | Out-Null
+$startupItem = New-Object System.Windows.Forms.ToolStripMenuItem 'Iniciar com o Windows'
+$startupItem.add_Click({ Set-StartWithWindows (-not (Test-Path $startupLink)) })
+$settingsMenu.DropDownItems.Add($startupItem) | Out-Null
+$settingsMenu.DropDownItems.Add((New-Object System.Windows.Forms.ToolStripSeparator)) | Out-Null
+$settingsMenu.DropDownItems.Add("Abrir configura$([char]0xE7)$([char]0xE3)o", $null, { Open-ConfigFile }) | Out-Null
+$settingsMenu.DropDown.add_Opening({ $startupItem.Checked = Test-Path $startupLink })
+$menu.Items.Add($settingsMenu) | Out-Null
+
 $menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator)) | Out-Null
 $menu.Items.Add('Sair', $null, {
     $notify.Visible = $false
@@ -148,7 +208,6 @@ $notify.add_MouseClick({
     }
 })
 
-$timer = New-Object System.Windows.Forms.Timer
 $timer.Interval = 1000 * [int]$script:cfg.intervalo_segundos
 $timer.add_Tick({ Update-Tray })
 $timer.Start()

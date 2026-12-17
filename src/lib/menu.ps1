@@ -115,10 +115,17 @@ function Open-SubmenuOnHover([System.Windows.Forms.ToolStripMenuItem]$item) {
     if ($item.HasDropDownItems -and -not $item.DropDown.Visible) { $item.ShowDropDown() }
 }
 
-# Aplica tema, fonte e cantos ao menu e aos submenus; o tema e relido a cada abertura.
+function Get-DropDowns([System.Windows.Forms.ToolStripDropDown]$dropDown) {
+    $dropDown
+    foreach ($item in $dropDown.Items) {
+        if ($item -is [System.Windows.Forms.ToolStripMenuItem] -and $item.HasDropDownItems) { Get-DropDowns $item.DropDown }
+    }
+}
+
+# Aplica tema, fonte e cantos ao menu e aos submenus em qualquer nivel; o tema e relido a cada abertura.
 function Set-ModernMenu([System.Windows.Forms.ContextMenuStrip]$menu) {
     $font = New-Object System.Drawing.Font('Segoe UI', 9.5)
-    $dropDowns = @($menu) + @($menu.Items | Where-Object { $_ -is [System.Windows.Forms.ToolStripMenuItem] -and $_.HasDropDownItems } | ForEach-Object { $_.DropDown })
+    $dropDowns = @(Get-DropDowns $menu)
     foreach ($dd in $dropDowns) {
         $dd.Font = $font
         $dd.Padding = New-Object System.Windows.Forms.Padding(0, 4, 0, 4)

@@ -111,6 +111,14 @@ O `resets_at` é um epoch Unix em segundos (UTC). O `statusline.py` grava o JSON
 ### Menu
 O `lib/menu.ps1` troca o desenho padrão do WinForms por um renderer em C# com as cores do tema do Windows (`SystemUsesLightTheme`), relido a cada abertura. No Windows 11, os cantos arredondados e a sombra vêm do próprio sistema (`DWMWA_WINDOW_CORNER_PREFERENCE`). No Windows 10 essa chamada falha, e o menu fica com cantos retos e borda desenhada.
 
+Os submenus "Visual", "Cores", "Aviso" e "Intervalo" saem do `New-ChoiceMenu`, no `tray.ps1`. Cada opção é um hashtable com o texto e as chaves do config que ela grava:
+
+```powershell
+@{ Text = 'Amarelo 60%, vermelho 85%'; Values = @{ amarelo_acima_de = 60; vermelho_acima_de = 85 } }
+```
+
+O clique grava as chaves no `config/tray.json` (`Save-Config`) e relê tudo. A cada abertura do submenu, fica marcada a opção cujas chaves batem com o config atual. Se nenhuma bate, como num valor editado à mão, nenhuma fica marcada. Para criar uma opção, basta acrescentar uma linha. Para criar um ajuste novo, crie a chave no `tray.default.json`, leia ela no `Update-Tray` e documente na tabela do README.
+
 ### Duas contas ao mesmo tempo
 Sessões com `CLAUDE_CONFIG_DIR` diferente sobrescrevem o mesmo cache, e o ícone alterna entre as contas. O JSON do status line não traz identificação de conta. Para separar:
 1. Gravar um cache por conta em `data/`, com o nome derivado do `CLAUDE_CONFIG_DIR`, que o processo do status line herda.
