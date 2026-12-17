@@ -145,8 +145,8 @@ O projeto segue git flow:
 
 | Branch | Papel | Recebe |
 |---|---|---|
-| `main` | versão oficial; cada versão vira uma release com o zip | PR da `develop`, por **merge commit** |
-| `develop` | prévia da próxima versão | PR de `feature/*`, por **squash** |
+| `main` | versão oficial; cada versão vira uma release com o zip | PR da `develop` ou de `hotfix/*`, por **merge commit** |
+| `develop` | prévia da próxima versão | PR de `feature/*`, por **squash**; PR da `main`, por **merge commit** |
 | `feature/<nome>` | uma mudança por branch, criada a partir da `develop` | seus commits |
 | `hotfix/<nome>` | correção urgente, criada a partir da `main` | seus commits |
 
@@ -159,7 +159,7 @@ Commits e títulos de PR seguem o [Conventional Commits](https://www.conventiona
 | `fix:` | patch (0.2.0 → 0.2.1) | `fix: slider não grava ao usar o teclado` |
 | `docs:`, `chore:`, `refactor:`, `perf:`, `test:`, `ci:`, `build:`, `style:`, `revert:` | não gera release | `docs: explica o slider no CONTRIBUTING` |
 
-O escopo é opcional: `feat(menu): ...`. Como o PR para a `develop` entra por squash, **o título do PR é o commit que conta**. O workflow recusa título fora do padrão. Os commits internos da branch são livres.
+O escopo é opcional: `feat(menu): ...`. Como o PR de `feature/*` entra por squash, **o título do PR é o commit que conta**. O workflow recusa título fora do padrão. Os commits internos da branch são livres.
 
 ### Lançar uma versão
 1. Abra um PR da `develop` para a `main`. O job `preview` mostra no resumo a versão que o merge vai gerar e a prévia das notas.
@@ -169,7 +169,8 @@ O merge commit leva os commits da `develop` para a `main` sem reescrever nada, e
 
 ### Corrigir uma versão publicada
 1. Crie `hotfix/<nome>` a partir da `main`, corrija e abra o PR para a `main` com título `fix: ...`. O merge gera a versão patch.
-2. Abra um PR da `main` para a `develop`, para a correção entrar também na próxima versão.
+2. Abra um PR da `main` para a `develop` e faça o merge com **Create a merge commit**, para a correção entrar também na próxima versão.
+   Squash aqui copia a correção sem registrar que a `develop` já tem a `main`: a próxima feature e a próxima release passam a conflitar nos mesmos arquivos.
 
 Sem `feat`, `fix` ou breaking change desde a última tag, o push na `main` não gera release. Se a tag calculada já existir, o job também termina sem erro. Para conferir a versão antes do PR, rode `bin\release-info.ps1` no clone.
 
