@@ -1,6 +1,7 @@
 """Contrato do cache de uso (docs/usage-cache.md): pasta de estado, formato e escrita atomica."""
 import json
 import os
+import tempfile
 import time
 from dataclasses import asdict, dataclass
 
@@ -21,10 +22,16 @@ def state_dir():
 
 
 def _write_atomic(path, text):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path + ".tmp", "w", encoding="utf-8") as f:
-        f.write(text)
-    os.replace(path + ".tmp", path)
+    directory = os.path.dirname(path)
+    os.makedirs(directory, exist_ok=True)
+    temp = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=directory, delete=False)
+    try:
+        with temp:
+            temp.write(text)
+        os.replace(temp.name, path)
+    finally:
+        if os.path.exists(temp.name):
+            os.unlink(temp.name)
 
 
 def write_raw(provider, text):

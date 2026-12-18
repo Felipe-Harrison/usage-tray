@@ -1,10 +1,13 @@
 # Mascote em pixel art com a barra de uso da janela de 5h na base.
 # X e corpo, E e olho, . e vazio; vale o desenho mais largo com celula de lado inteiro em px, para nao borrar.
 {
-    param($g, $size, $state)
-    $sprites = @(
-        , @('.XXXXXXXX.', '.XEXXXXEX.', '.XEXXXXEX.', 'XXXXXXXXXX', '.XXXXXXXX.', '.X.X..X.X.')
-        , @('.XXXXXX.', '.XEXXEX.', '.XEXXEX.', 'XXXXXXXX', '.XXXXXX.', '.X.XX.X.')
+    param(
+        $g, $size, $state,
+        $sprites = @(
+            , @('.XXXXXXXX.', '.XEXXXXEX.', '.XEXXXXEX.', 'XXXXXXXXXX', '.XXXXXXXX.', '.X.X..X.X.')
+            , @('.XXXXXX.', '.XEXXEX.', '.XEXXEX.', 'XXXXXXXX', '.XXXXXX.', '.X.XX.X.')
+        ),
+        $bodyColor = [System.Drawing.Color]::FromArgb(217, 119, 87)
     )
     $barH = [math]::Max(2, [math]::Round($size / 5))
     $rows = $sprites[-1]; $cell = 1; $width = 0
@@ -13,7 +16,7 @@
         if ($fit -ge 1 -and $fit * $sprite[0].Length -gt $width) { $rows = $sprite; $cell = $fit; $width = $fit * $sprite[0].Length }
     }
 
-    $body = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(217, 119, 87))
+    $body = New-Object System.Drawing.SolidBrush $bodyColor
     $eye = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(30, 30, 30))
     $track = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(110, 128, 128, 128))
     $fill = New-Object System.Drawing.SolidBrush $state.Color

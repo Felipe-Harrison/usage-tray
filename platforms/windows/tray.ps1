@@ -1,4 +1,4 @@
-# Icone de bandeja com o uso do Claude Code, lido do cache gravado pelo status line.
+# Icone de bandeja com o uso da ferramenta selecionada.
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 Add-Type -Namespace Win32 -Name Native -MemberDefinition @'
@@ -19,7 +19,8 @@ if (-not $created) { exit }
 . (Join-Path $PSScriptRoot 'lib\menu.ps1')
 . (Join-Path $PSScriptRoot 'lib\usage.ps1')
 
-$provider = 'claude'
+$providerNames = [ordered]@{ claude = 'Claude Code'; codex = 'Codex' }
+$collector = Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) 'providers\cli.py'
 $stateDir = Get-UsageStateDir
 $configPath = Join-Path $stateDir 'config.json'
 $defaultsPath = Join-Path $PSScriptRoot 'config.default.json'
@@ -82,6 +83,7 @@ function Format-Age([int]$seconds) {
 function Format-WindowLabel([long]$seconds) {
     if ($seconds -eq 7 * 86400) { return 'Sem' }
     if ($seconds -ge 86400 -and $seconds % 86400 -eq 0) { return "$($seconds / 86400)d" }
+    if ($seconds -lt 3600) { return "$([math]::Round($seconds / 60))min" }
     return "$([math]::Round($seconds / 3600))h"
 }
 
@@ -99,6 +101,9 @@ $script:details = 'Sem dados ainda.'
 $script:alerted = @{}
 $script:cfg = Read-Config
 $timer = New-Object System.Windows.Forms.Timer
+$collectionTimer = New-Object System.Windows.Forms.Timer
+$collectionTimer.Interval = 250
+$script:collection = $null
 
 # Visual desconhecido ou que falha ao desenhar cai no primeiro visual que funcionar.
 function Set-TrayIcon([hashtable]$state) {
@@ -113,14 +118,19 @@ function Set-TrayIcon([hashtable]$state) {
     $script:current = $new
 }
 
-function Update-Tray {
-    $script:cfg = Read-Config
-    $ms = 1000 * [int]$script:cfg.intervalo_segundos
-    if ($ms -ge 1000 -and $timer.Interval -ne $ms) { $timer.Interval = $ms }
+function Get-SelectedProvider {
+    $id = [string]$script:cfg.provider
+    if ($providerNames.Contains($id)) { return $id.ToLowerInvariant() }
+    return 'claude'
+}
+
+function Show-Usage {
+    $provider = Get-SelectedProvider
+    $name = $providerNames[$provider]
     $usage = Read-UsageCache $provider
     if (-not $usage) {
         Set-TrayIcon (New-UsageState $null $null $script:cfg)
-        $notify.Text = 'Claude: sem dados (abra uma sess' + [char]0xE3 + 'o)'
+        $notify.Text = "$name - sem dados"
         $script:details = 'Sem dados ainda.'
         return
     }
@@ -144,10 +154,10 @@ function Update-Tray {
         Set-TrayIcon (New-UsageState $pct $secondaryPct $script:cfg)
         $lines = @("${primaryLabel}: $([math]::Round($pct))% reset $reset")
         foreach ($limit in @($script:cfg.aviso_acima_de)) {
-            $key = "$($primary.ResetsAt)-$limit"
+            $key = "$provider-$($primary.Id)-$($primary.ResetsAt)-$limit"
             if ($pct -ge $limit -and -not $script:alerted[$key]) {
                 $script:alerted[$key] = $true
-                $notify.ShowBalloonTip(5000, 'Claude Code', "Janela de $primaryLabel em $([math]::Round($pct))%. Reset $reset.", 'Warning')
+                $notify.ShowBalloonTip(5000, $name, "Janela de $primaryLabel em $([math]::Round($pct))%. Reset $reset.", 'Warning')
             }
         }
     }
@@ -160,9 +170,30 @@ function Update-Tray {
 
     $text = $lines -join "`n"
     $script:details = "$text`nLido $age"
-    $tip = "$text`n$age"
+    $tip = "$name`n$text`n$age"
     if ($tip.Length -gt 63) { $tip = $tip.Substring(0, 63) }
     $notify.Text = $tip
+}
+
+$collectionTimer.add_Tick({
+    if (-not $script:collection.HasExited) { return }
+    $collectionTimer.Stop()
+    $script:collection.Dispose()
+    $script:collection = $null
+    Show-Usage
+})
+
+function Update-Tray([switch]$SkipCollection) {
+    $script:cfg = Read-Config
+    $ms = 1000 * [int]$script:cfg.intervalo_segundos
+    if ($ms -ge 1000 -and $timer.Interval -ne $ms) { $timer.Interval = $ms }
+    if (-not $SkipCollection -and (Get-SelectedProvider) -eq 'codex' -and -not $script:collection) {
+        try {
+            $script:collection = Start-Process python -ArgumentList ('"{0}" collect --provider codex' -f $collector) -WindowStyle Hidden -PassThru -ErrorAction Stop
+            $collectionTimer.Start()
+        } catch { Write-Warning "Falha ao iniciar coleta: $_" }
+    }
+    Show-Usage
 }
 
 # Submenu de opcoes exclusivas; cada opcao grava suas chaves e aparece marcada quando o config bate com elas.
@@ -183,6 +214,9 @@ function New-ChoiceMenu([string]$text, [object[]]$choices) {
 
 $menu = New-Object System.Windows.Forms.ContextMenuStrip
 $menu.Items.Add('Atualizar', $null, { Update-Tray }) | Out-Null
+$menu.Items.Add((New-ChoiceMenu 'Fonte' @($providerNames.Keys | ForEach-Object {
+    @{ Text = $providerNames[$_]; Values = @{ provider = $_ } }
+}))) | Out-Null
 $menu.Items.Add((New-ChoiceMenu 'Visual' @($visuals.Keys | ForEach-Object { @{ Text = $_; Values = @{ visual = $_ } } }))) | Out-Null
 
 $settingsMenu = New-Object System.Windows.Forms.ToolStripMenuItem "Configura$([char]0xE7)$([char]0xF5)es"
@@ -231,8 +265,8 @@ $notify.ContextMenuStrip = $menu
 $notify.add_MouseClick({
     param($sender, $e)
     if ($e.Button -eq 'Left') {
-        Update-Tray
-        $notify.ShowBalloonTip(4000, 'Uso do Claude Code', $script:details, 'Info')
+        Update-Tray -SkipCollection
+        $notify.ShowBalloonTip(4000, "Uso de $($providerNames[(Get-SelectedProvider)])", $script:details, 'Info')
     }
 })
 
@@ -242,5 +276,7 @@ $timer.Start()
 
 Update-Tray
 [System.Windows.Forms.Application]::Run()
+$collectionTimer.Dispose()
+if ($script:collection) { $script:collection.Dispose() }
 $notify.Dispose()
 $mutex.ReleaseMutex()

@@ -16,9 +16,12 @@ def main():
     parser.add_argument("command", choices=["preflight", "install", "uninstall", "collect"])
     parser.add_argument("--package", default=ROOT, help="pasta instalada do usage-tray")
     parser.add_argument("--claude-dir", default=os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude"))
+    providers = all_providers()
+    parser.add_argument("--provider", choices=[provider.id for provider in providers])
     args = parser.parse_args()
     ctx = InstallContext(os.path.abspath(args.package), args.claude_dir)
-    providers = all_providers()
+    if args.provider:
+        providers = [provider for provider in providers if provider.id == args.provider]
 
     if args.command == "collect":
         for provider in providers:

@@ -1,4 +1,5 @@
 {
+    "provider": "claude",
     "visual": "mascot",
     "amarelo_acima_de": 50,
     "vermelho_acima_de": 75,

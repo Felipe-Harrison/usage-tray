@@ -1,7 +1,8 @@
 # Instala o usage-tray no Windows: confere o Python, copia o pacote, liga os providers e sobe o icone com o Windows.
 param(
     [string]$ClaudeDir = $(if ($env:CLAUDE_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR } else { Join-Path $env:USERPROFILE '.claude' }),
-    [switch]$NoStart
+    [switch]$NoStart,
+    [switch]$CodexOnly
 )
 $ErrorActionPreference = 'Stop'
 # Itens do pacote, os mesmos do bin\pack.ps1; o estado do usuario fica fora da pasta instalada.
@@ -12,7 +13,8 @@ $dst = Join-Path $ClaudeDir 'usage-tray'
 $state = Get-UsageStateDir
 
 function Invoke-Providers([string]$root, [string]$command) {
-    $out = & python (Join-Path $root 'providers\cli.py') $command --package $dst --claude-dir $ClaudeDir 2>&1
+    $selection = if ($CodexOnly) { @('--provider', 'codex') } else { @() }
+    $out = & python (Join-Path $root 'providers\cli.py') $command --package $dst --claude-dir $ClaudeDir @selection 2>&1
     $code = $LASTEXITCODE
     $out | Where-Object { "$_" } | ForEach-Object { Write-Host "$_" }
     return $code
@@ -46,7 +48,15 @@ if ((Resolve-Path $src).Path -ne [IO.Path]::GetFullPath($dst)) {
     foreach ($item in $package) { Copy-Item (Join-Path $src $item) $dst -Recurse -Force }
     Get-ChildItem $dst -Recurse -Directory -Filter __pycache__ | Remove-Item -Recurse -Force
 }
-if (-not (Test-Path $userConfig)) { Copy-Item (Join-Path $dst 'platforms\windows\config.default.json') $userConfig }
+if ($CodexOnly) {
+    $stored = if (Test-Path -LiteralPath $userConfig) {
+        Get-Content -LiteralPath $userConfig -Raw -Encoding UTF8 | ConvertFrom-Json
+    } else { [pscustomobject]@{} }
+    $stored | Add-Member -NotePropertyName provider -NotePropertyValue 'codex' -Force
+    [IO.File]::WriteAllText($userConfig, ($stored | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding($false)))
+} elseif (-not (Test-Path -LiteralPath $userConfig)) {
+    Copy-Item (Join-Path $dst 'platforms\windows\config.default.json') $userConfig
+}
 Get-ChildItem $dst -Recurse -File | Unblock-File
 Write-Host "Estado do usuario: $state"
 
@@ -68,4 +78,4 @@ $shortcut.Save()
 Write-Host ''
 Write-Host "Instalado em $dst" -ForegroundColor Green
 Write-Host 'O icone aparece perto do relogio (talvez na seta ^ de icones ocultos; arraste para a barra).'
-Write-Host 'Os numeros chegam na primeira interacao de uma sessao do Claude Code.'
+Write-Host 'Escolha Claude Code ou Codex no submenu Fonte.'
